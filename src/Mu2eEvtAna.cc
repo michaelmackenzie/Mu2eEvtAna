@@ -1192,8 +1192,31 @@ namespace Mu2eEvtAna {
       if(trs_hists_[i]) trs_hists_[i]->Reset();
     }
 
-    // Initialize the sim particle info (if available)
-    // FIXME: Currently need to do this within the track collection
+    // Initialize the sim particle info (if available): the event primaries (primary branch, when the ntuple has it), so
+    // they are known in every event, then the particles of each track's MC ancestry (in the track loop below). A
+    // particle is stored once, by its SimParticle ID, which the primary and trkmcsim branches share.
+    if(event_->primary) {
+      for(auto& simp : *event_->primary) {
+        bool found = false;
+        for(int isimp = 0; isimp < evt_.nsimps_; ++isimp) {
+          if(simp.id == simps_[isimp].id_) {
+            found = true;
+            break;
+          }
+        }
+        if(found) continue;
+        if(evt_.nsimps_ + 1 >= kMaxSimps) throw std::runtime_error("Exceeded the maximum number of sim particles!\n");
+        if(verbose_ > 2) printf("%s: Adding primary Sim particle: ID = %2i, PDG = %5i, Start Code = %3i\n", __func__, simp.id, simp.pdg, simp.startCode);
+        auto& simp_t = simps_[evt_.nsimps_];
+        ++evt_.nsimps_;
+        simp_t.Initialize(&simp);
+        simp_t.mcrel_ = mu2e::MCRelationship::same; // a primary of the event
+        if(simp_t.start_code_ == mu2e::ProcessCode::mu2eExternalRMC ||
+           simp_t.start_code_ == mu2e::ProcessCode::mu2eInternalRMC) {
+          evt_.rmc_energy_ += simp_t.mom_start_.e();
+        }
+      }
+    }
 
     // Add Calo cluster information
     for(int i = 0; i < kMaxCaloClusters; ++i) calo_clusters_[i].Reset();
