@@ -5,6 +5,8 @@
   Fit("dscb", th1)                     a predefined function (pdfs.py) or any RooAbsPdf fit to an MC histogram, then
                                        frozen; rate from the histogram
   Fit(..., binned=True)                the fitted function, binned, used as a template (smoothing sparse MC)
+  Fit(..., fit_range=(lo, hi))         fit in a range, which may extend beyond the channel (e.g. a shape from a wider
+                                       momentum range): the frozen function is then truncated to the channel
   Pdf(roo_pdf, rate)                   a RooAbsPdf used as is; its free parameters float in the Combine fit
   Envelope(...)                        data-driven discrete profiling over function families (envelope.py)
 
@@ -21,6 +23,10 @@ Uncertainties from histogram variations, variations={name: (up, down)} or (up, d
 For a Pdf process, (up, down) may also be rate factors (kappa_up, kappa_down).
 A nuisance with the same name in several processes/channels is one correlated parameter.
 """
+
+import contextlib
+
+import numpy as np
 
 from .hist import (arrays, as_hist, as_th1, integral, is_th1, is_th2, make, rebin2_to, rebin_to, rel_error,
                    unroll)
@@ -53,6 +59,30 @@ def in_channel(h, edges, what):
         return rebin_to(h, edges)
     except ValueError as err:
         raise ShapeError(f"{what}: {err}") from None
+
+
+# PDFs that map the observable onto its current range whenever they are evaluated: after a fit in a range wider than
+# the channel, restoring the channel range would change their shape
+RANGE_MAPPED_PDFS = ("RooChebychev", "RooBernstein", "RooBernsteinFast")
+
+
+@contextlib.contextmanager
+def observable_range(obs, edges):
+    """obs with the range and (uniform) binning of edges inside the block; its range and binning are restored after."""
+    edges = np.asarray(edges, dtype=float)
+    lo, hi = obs.getMin(), obs.getMax()
+    width = edges[1] - edges[0]
+    if abs(edges[0] - lo) < 1e-6 * width and abs(edges[-1] - hi) < 1e-6 * width:
+        yield obs
+        return
+    saved = obs.getBinning().clone(f"{obs.GetName()}_m2c_saved")
+    try:
+        obs.setRange(float(edges[0]), float(edges[-1]))
+        obs.setBins(len(edges) - 1)
+        yield obs
+    finally:
+        obs.setRange(lo, hi)
+        obs.setBinning(saved)
 
 
 def _ratio(a, b):
@@ -143,7 +173,11 @@ class Fit:
     rate:      a number or a histogram (its integral in the channel range)
     order:     polynomial order for chebychev / bernstein / exp_poly / endpoint
     params:    {name: value (fixed) | (init, lo, hi)} for a predefined function
-    fit_range: (lo, hi) to fit in, default the channel range
+    fit_range: (lo, hi) to fit in, default the channel range. It may extend beyond the channel, in whole bins of the
+               (uniform) channel bin width: the histograms (and variations) must then cover it, the function is fit
+               there (on the observable widened for the fit), and the frozen function is truncated to the channel,
+               i.e. normalized over the channel range. The rate stays the channel's. Functions that map the
+               observable onto its range when evaluated (chebychev, bernstein) can't be truncated, and are refused.
     binned:    use the fitted function as a binned template (no MC bin fluctuations); the rate's MC uncertainty is kept
                as a log-normal
     nuisances: {nuisance: {parameter: shift}} shifts of fitted parameters per unit nuisance; a shift is a number
@@ -189,34 +223,76 @@ class Fit:
             return 0.
         return rel_error(in_channel(self.hist if self.rate_source is None else self.rate_source, edges, "Fit"))
 
-    def fit_hist(self, edges, source=None):
+    def fit_edges(self, edges):
+        """Bin edges of the fit: the channel edges, extended by bins of the channel width to cover a fit_range that
+        reaches beyond the channel."""
+        edges = np.asarray(edges, dtype=float)
+        if self.fit_range is None:
+            return edges
+        lo, hi = float(self.fit_range[0]), float(self.fit_range[1])
+        width = edges[1] - edges[0]
+        tol = 1e-6 * width
+        if lo >= edges[0] - tol and hi <= edges[-1] + tol:
+            return edges
+        if not np.allclose(np.diff(edges), width, rtol=0., atol=tol):
+            raise ShapeError(f"Fit: fit_range {lo:g}-{hi:g} extends beyond the channel, which needs uniform channel "
+                             "bins")
+        n_lo, n_hi = max(0., (edges[0] - lo) / width), max(0., (hi - edges[-1]) / width)
+        if abs(n_lo - round(n_lo)) > 1e-6 or abs(n_hi - round(n_hi)) > 1e-6:
+            raise ShapeError(f"Fit: fit_range {lo:g}-{hi:g} is not a whole number of {width:g} bins beyond the channel "
+                             f"{edges[0]:g}-{edges[-1]:g}")
+        below = edges[0] - width * np.arange(int(round(n_lo)), 0, -1)
+        above = edges[-1] + width * np.arange(1, int(round(n_hi)) + 1)
+        return np.round(np.concatenate([below, edges, above]), 9)
+
+    def extends(self, edges):
+        """Whether the fit range reaches beyond the channel."""
+        return len(self.fit_edges(edges)) != len(edges)
+
+    def fit_hist(self, edges, source=None, extended=False):
         """The histogram the function is fit to, in the channel binning."""
+        if extended:
+            return in_channel(self.hist if source is None else source, self.fit_edges(edges), "Fit (fit range)")
         return in_channel(self.hist if source is None else source, edges, "Fit")
 
     def build(self, obs, name, edges, model_params=()):
         """Build (for a name) and fit the PDF on obs. Returns the RooAbsPdf."""
         from .pdfs import FIT_STARTS, fit_chi2, fit_pdf, floating_params, make_pdf, quiet_roofit
         quiet_roofit()
-        h = self.fit_hist(edges)
+        fit_edges = self.fit_edges(edges)
+        extended = len(fit_edges) != len(edges)
+        h = self.fit_hist(edges, extended=extended)
         if integral(h) <= 0:
-            raise ShapeError(f"{name}: the histogram to fit is empty in the channel range")
-        if isinstance(self.function, str):
-            self.pdf, self.keep = make_pdf(self.function, obs, name, h, self.order, self.params)
-        else:
-            if not self.function.dependsOn(obs):
-                raise ShapeError(f"{name}: the PDF '{self.function.GetName()}' does not depend on the channel "
-                                 f"observable '{obs.GetName()}'")
-            if self.params:
-                raise ShapeError(f"{name}: params= applies to predefined functions; set your RooRealVars directly")
-            self.pdf = self.function
-        self.floating = floating_params(self.pdf, obs, exclude=model_params)
-        self.hold = [p for p in floating_params(self.pdf, obs) if p.GetName() in model_params]
-        status = fit_pdf(self.pdf, obs, h, self.floating, self.fit_range, self.hold,
-                         nstarts=FIT_STARTS if self.nstarts is None else self.nstarts)
-        chi2, ndf = fit_chi2(self.pdf, obs, h, edges, len(self.floating), self.fit_range)
+            raise ShapeError(f"{name}: the histogram to fit is empty in the "
+                             + ("fit range" if extended else "channel range"))
+        # beyond the channel, the PDF is built and fit on the observable widened to the fit range; restoring the
+        # channel range afterwards truncates it to the channel
+        with observable_range(obs, fit_edges):
+            if isinstance(self.function, str):
+                self.pdf, self.keep = make_pdf(self.function, obs, name, h, self.order, self.params)
+            else:
+                if not self.function.dependsOn(obs):
+                    raise ShapeError(f"{name}: the PDF '{self.function.GetName()}' does not depend on the channel "
+                                     f"observable '{obs.GetName()}'")
+                if self.params:
+                    raise ShapeError(f"{name}: params= applies to predefined functions; set your RooRealVars directly")
+                self.pdf = self.function
+            if extended:
+                mapped = [c.GetName() for c in self.pdf.getComponents() if c.ClassName() in RANGE_MAPPED_PDFS]
+                if mapped:
+                    raise ShapeError(f"{name}: a fit range beyond the channel can't be used with {', '.join(mapped)}, "
+                                     "which maps the observable onto its range (the shape would change when "
+                                     "truncated to the channel)")
+            self.floating = floating_params(self.pdf, obs, exclude=model_params)
+            self.hold = [p for p in floating_params(self.pdf, obs) if p.GetName() in model_params]
+            status = fit_pdf(self.pdf, obs, h, self.floating, self.fit_range, self.hold,
+                             nstarts=FIT_STARTS if self.nstarts is None else self.nstarts)
+            chi2, ndf = fit_chi2(self.pdf, obs, h, fit_edges, len(self.floating), self.fit_range)
         self.info = {"function": self.function if isinstance(self.function, str) else self.function.GetName(),
                      "fit_status": status, "chi2": chi2, "ndf": ndf, "params": self.values(),
                      "at_limit": self.at_limit()}
+        if self.fit_range is not None:
+            self.info["fit_range"] = [float(x) for x in self.fit_range]
         if status != 0:
             print(f"  warning: {name}: fit status {status} (not converged)")
         if self.info["at_limit"]:
@@ -247,7 +323,10 @@ class Fit:
         """Parameter values from a fit to another histogram (starting from the nominal fit), restoring the nominal."""
         from .pdfs import fit_pdf
         nominal = self.values()
-        status = fit_pdf(self.pdf, obs, self.fit_hist(edges, hist), self.floating, self.fit_range, self.hold)
+        fit_edges = self.fit_edges(edges)
+        with observable_range(obs, fit_edges):
+            status = fit_pdf(self.pdf, obs, self.fit_hist(edges, hist, extended=len(fit_edges) != len(edges)),
+                             self.floating, self.fit_range, self.hold)
         values = self.values()
         self.set_values(nominal)
         return values, status

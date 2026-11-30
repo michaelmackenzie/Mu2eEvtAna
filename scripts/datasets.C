@@ -16,7 +16,7 @@ namespace DATA {
     vector<Dataset_t> datasets;
 
     const bool ele = true ; // datasets for electron analysis
-    const bool pos = true ; // datasets for positron analysis
+    const bool pos = false; // datasets for positron analysis
 
     //---------------------------------------
     // Run 1A datasets
@@ -88,7 +88,7 @@ namespace DATA {
     datasets.emplace_back(false,  "fele0b1s5r0102", "nts.mu2e.FlateMinusMix1BB.MDC2025be_best_v2_0.root"                 );
     datasets.emplace_back(false,  "fpos0b1s5r0102", "nts.mu2e.FlatePlusMix1BB.MDC2025be_best_v2_0.root"                  );
     datasets.emplace_back(false,  "fmum0b1s5r0102", "nts.mu2e.FlatMuMinusMix1BB.MDC2025be_best_v2_0.root"                );
-    datasets.emplace_back(false,  "fgam0b1s5r0102", "nts.mu2e.FlatGammaMix1BB.MDC2025be_best_v2_0.root"                  );
+    datasets.emplace_back(ele  ,  "fgam0b1s5r0102", "nts.mu2e.FlatGammaMix1BB.MDC2025be_best_v2_0.root"                  );
 
     // Nominal-target OnSpill (unmixed) references for the alternate target samples. There is no CeEndpointOnSpill at
     // au_best_v1_5, so the signal reference is CeMLeadingLog. N(events) and N(gen) are from the mcs datasets; the

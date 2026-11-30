@@ -123,7 +123,7 @@ Not supported yet: a top-level `Fit`, `Pdf` or `Envelope` process in a 2D channe
 |---|---|
 | `th1` or `[th1s]` | Binned template. The rate is its integral in the channel range. |
 | `Template(th1, shape=[cr1, cr2])` | Rate from `th1`, shape from other histograms (control regions, merged selections). |
-| `Fit(function, th1, rate=None, order=, params=, fit_range=)` | A PDF fit to the MC histogram, then frozen. `function` is any `RooAbsPdf` built on the channel observable, or a predefined name. The rate defaults to the histogram integral. |
+| `Fit(function, th1, rate=None, order=, params=, fit_range=)` | A PDF fit to the MC histogram, then frozen. `function` is any `RooAbsPdf` built on the channel observable, or a predefined name. The rate defaults to the histogram integral. `fit_range=(lo, hi)` may extend beyond the channel, in whole channel bins: the function is fit there and truncated to the channel (rate still the channel's); not for `chebychev`/`bernstein`, which map the observable range. |
 | `Fit(..., binned=True)` | The fitted function used as a binned template, to smooth sparse MC. The rate's MC uncertainty is kept. |
 | `Pdf(roo_pdf, rate, norm=None)` | Any `RooAbsPdf`, used as is. Its free parameters float in Combine; constrain them with `model.param`. |
 | `Product(x_shape, y_shape, rate=None)` | A factorized 2D shape for a channel on two observables (see [2D observables](#2d-observables)). |

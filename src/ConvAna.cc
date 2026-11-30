@@ -1071,7 +1071,7 @@ namespace Mu2eEvtAna {
             test_id &= track_->D0Front() > -60.;
             test_id &= track_->D0Front() <  94.;
             test_id &= track_->NActive() >= 17;
-            test_id &= track_->PFront() > 100. && track_->PFront() < 110.;
+            test_id &= track_->PFront() > 94. && track_->PFront() < 110.;
             test_id &= is_offspill_ || (track_->TFront() > 540. && track_->TFront() < 1650.);
             if(test_id) {
               int cut_opt_offset = 0;

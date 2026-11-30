@@ -316,28 +316,33 @@ def plot_channel(r, path, logy=False, label=None, axis=None):
 def plot_fit(r, process, fit, path, logy=False, label=None, obs=None, edges=None):
     """The fitted function (a smooth curve) over the histogram it was fit to, with the pulls of the histogram,
     (N - N_fit) / sigma. label: the header (see plot_channel). obs, edges: the observable and binning the fit is on
-    (default the channel's; for a component of a Product, one of its axes)."""
+    (default the channel's; for a component of a Product, one of its axes). A fit range beyond the channel is drawn
+    in full, with the channel edges marked by dashed lines."""
     import ROOT
     from .hist import arrays
     from .pdfs import bin_fractions
+    from .shapes import observable_range
     ch = r.channel
     obs = ch.obs if obs is None else obs
-    edges = ch.edges if edges is None else edges
-    h = fit.fit_hist(edges)
+    channel_edges = ch.edges if edges is None else edges
+    edges = fit.fit_edges(channel_edges)
+    extended = len(edges) != len(channel_edges)
+    h = fit.fit_hist(channel_edges, extended=extended)
     _, values, variances = arrays(h)
     errors = np.sqrt(variances)
     centers = 0.5 * (edges[1:] + edges[:-1])
-    frac = bin_fractions(fit.pdf, obs, edges)
+    nsub = 10
+    fine = np.concatenate([np.linspace(lo, hi, nsub, endpoint=False) for lo, hi in zip(edges[:-1], edges[1:])]
+                          + [edges[-1:]])
+    with observable_range(obs, edges):   # the PDF as fit, over the fit range
+        frac = bin_fractions(fit.pdf, obs, edges)
+        fine_frac = bin_fractions(fit.pdf, obs, fine)
     mask = np.ones(len(centers), dtype=bool)
     if fit.fit_range is not None:
         mask = (centers > fit.fit_range[0]) & (centers < fit.fit_range[1])
     total = values[mask].sum() / max(frac[mask].sum(), 1e-300)
     predicted = frac * total
     # the curve: the PDF in sub-bins, in events per channel bin
-    nsub = 10
-    fine = np.concatenate([np.linspace(lo, hi, nsub, endpoint=False) for lo, hi in zip(edges[:-1], edges[1:])]
-                          + [edges[-1:]])
-    fine_frac = bin_fractions(fit.pdf, obs, fine)
     width = np.repeat(np.diff(edges), nsub)
     curve_y = fine_frac * total * width / np.diff(fine)
     curve_x = 0.5 * (fine[1:] + fine[:-1])
@@ -366,6 +371,15 @@ def plot_fit(r, process, fit, path, logy=False, label=None, obs=None, edges=None
     curve.Draw("L same")
     h.Draw("E same")
     keep.append(curve)
+    if extended:   # the channel the fitted function is truncated to
+        ylo, yhi = h.GetMinimum(), h.GetMaximum()
+        for x in (channel_edges[0], channel_edges[-1]):
+            if edges[0] < x < edges[-1]:
+                line = ROOT.TLine(float(x), ylo, float(x), yhi)
+                line.SetLineStyle(2)
+                line.SetLineWidth(2)
+                line.Draw()
+                keep.append(line)
     _header(top, label, keep, SPLIT_SCALE)
     top.SetLogy(logy)
     top.RedrawAxis()
@@ -373,7 +387,7 @@ def plot_fit(r, process, fit, path, logy=False, label=None, obs=None, edges=None
     bottom.cd()
     shown = mask & (values > 0) & (errors > 0)
     pull = np.where(shown, (values - predicted) / np.where(shown, errors, 1.), 0.)
-    span = max(3.5, 1.15 * np.abs(pull[shown]).max()) if shown.any() else 3.5
+    span = min(7., max(3.5, 1.15 * np.abs(pull[shown]).max())) if shown.any() else 3.5
     _lower_frame(edges, obs.GetTitle(), "#frac{N_{MC} - N_{fit}}{#sigma_{MC}}", -span, span, keep)
     _lower_points("_fit_pull", edges, pull, np.where(shown, 1., 0.), keep)
     c.SaveAs(path)

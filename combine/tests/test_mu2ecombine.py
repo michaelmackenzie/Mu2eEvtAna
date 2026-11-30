@@ -100,6 +100,38 @@ class ShapeTests(unittest.TestCase):
                 dv, nv = arrays(d)[1], arrays(t.nominal(self.edges))[1]
                 np.testing.assert_allclose(dv / dv.sum(), nv / nv.sum())
 
+    def test_fit_range_beyond_channel(self):
+        # an exponential fit over 94-110 for a 100-110 channel: the function is fit over the wider range, the
+        # observable keeps the channel range and binning, and the frozen PDF is the truncated shape
+        from mu2ecombine.pdfs import bin_fractions
+        rng = np.random.default_rng(3)
+        x = 90. + rng.exponential(1. / 0.3, 200000)
+        h = toy(x[x < 120.], 100.)
+        obs = mc.observable("xr", edges=self.edges)
+        fit = mc.Fit("exponential", h, fit_range=(94., 110.), binned=True)
+        np.testing.assert_allclose(fit.fit_edges(self.edges), np.linspace(94, 110, 33))
+        self.assertTrue(fit.extends(self.edges))
+        pdf = fit.build(obs, "xr_fit", self.edges)
+        self.assertEqual((obs.getMin(), obs.getMax(), obs.getBins()), (100., 110., 20))
+        self.assertEqual(fit.info["ndf"], 32 - 1 - 1)
+        self.assertAlmostEqual(fit.param("slope", "xr_fit").getVal(), -0.3, delta=0.01)
+        self.assertAlmostEqual(fit.rate(self.edges), integral(mc.rebin_to(h, self.edges)), places=9)
+        slope = fit.param("slope", "xr_fit").getVal()
+        cdf = lambda a: np.exp(slope * (a - 100.))
+        expected = np.diff([cdf(a) for a in self.edges])
+        np.testing.assert_allclose(bin_fractions(pdf, obs, self.edges), expected / expected.sum(), rtol=1e-5)
+        # a variation is refit over the same range, leaving the observable as it was
+        values, status = fit.refit(scaled(h, 2.), self.edges, obs)
+        self.assertEqual(status, 0)
+        self.assertAlmostEqual(values["xr_fit_slope"], slope, delta=1e-3)
+        self.assertEqual((obs.getMin(), obs.getMax(), obs.getBins()), (100., 110., 20))
+        # not whole bins beyond the channel, and a range-mapped function
+        with self.assertRaises(ValueError):
+            mc.Fit("exponential", h, fit_range=(94.1, 110.)).fit_edges(self.edges)
+        with self.assertRaises(ValueError):
+            mc.Fit("chebychev", h, order=1, fit_range=(94., 110.)).build(obs, "xr_cheb", self.edges)
+        self.assertEqual((obs.getMin(), obs.getMax(), obs.getBins()), (100., 110., 20))
+
     def test_bin_fractions_are_integrals(self):
         from mu2ecombine.pdfs import bin_fractions
         x = mc.observable("xf", 0, 1, bins=4)
