@@ -122,6 +122,7 @@ namespace Mu2eEvtAna {
     hist_sets[ 46] = new hist_info_t("e+: calo cluster"                 ,  true, false, false, false, false,  true,  true, false);
     hist_sets[ 47] = new hist_info_t("e+: no calo cluster"              ,  true, false, false, false, false,  true,  true, false);
     hist_sets[ 50] = new hist_info_t("e+: no CRV veto"                  ,  true, false, false, false,  true, false,  true, false);
+    hist_sets[ 51] = new hist_info_t("e+: Test cut set"                 ,  true, false, false, false,  true, false,  true, false);
     hist_sets[ 60] = new hist_info_t("e-: Run 1A ID"                    ,  true,  true,  true,  true,  true,  true,  true, false);
     hist_sets[ 62] = new hist_info_t("e-: Run 1A ID + upstream veto"    ,  true,  true,  true,  true,  true,  true,  true, false);
     hist_sets[ 65] = new hist_info_t("e-: Run 1A ID, loose time"        ,  true,  true,  true,  true,  true,  true,  true, false);
@@ -739,9 +740,9 @@ namespace Mu2eEvtAna {
   //------------------------------------------------------------------------------------
   // Apply per-event sample weights
   void ConvAna::SetEventWeight() {
-    // Antiproton reweighting
     for(int isimp = 0; isimp < evt_.nsimps_; ++isimp) {
       auto& simp = simps_[isimp];
+      // Antiproton reweighting
       if(simp.pdg_ == -2212 && simp.start_code_ == mu2e::ProcessCode::mu2eAntiproton) { // antiproton sim
         const float x = simp.pos_start_.x(); // tracker system
         const float y = simp.pos_start_.y();
@@ -754,6 +755,29 @@ namespace Mu2eEvtAna {
                                 __func__, evt_.run_, evt_.subrun_, evt_.event_,
                                 x,y,z,t,w
                                 );
+      }
+      // Flat RMC photon reweighting
+      if(simp.start_code_ == mu2e::ProcessCode::mu2eFlatPhoton) {
+        const float gen_energy = simp.mom_start_.r();
+        if(gen_energy > 50.f) { // ignore pileup flat photons
+          constexpr    double k_0        = 101.866;
+          constexpr    double k_1        = 95.449;
+          constexpr    double br_0n      = 0.099; // defined for E_photon > 57 MeV
+          constexpr    double br_1n      = 0.901;
+          constexpr    double ref_energy = 57.;
+          const static double frac_ref_0 = PlestidIntegral(ref_energy, k_0, k_0, 0); // fraction above 57 MeV
+          const static double frac_ref_1 = PlestidIntegral(ref_energy, k_1, k_1, 1);
+          // Normalize the spectra from 57 - kmax, then use branching fraction weights
+          const        double w_0        = PlestidSpectrum(gen_energy, k_0, 0) / frac_ref_0;
+          const        double w_1        = PlestidSpectrum(gen_energy, k_1, 1) / frac_ref_1;
+          const        double weight     = br_0n*w_0 + br_1n*w_1;
+          evt_.weight_ *= weight;
+          if(verbose_ > 1) printf("[ConvAna::%s] Event %5i:%6i:%8i : Flat RMC: E = %.1f, w_0 = %.2g, w_1 = %.2g --> weight = %.3g\n",
+                                  __func__, evt_.run_, evt_.subrun_, evt_.event_,
+                                  gen_energy, w_0, w_1, weight
+                                  );
+
+        }
       }
     }
   }
@@ -1226,6 +1250,30 @@ namespace Mu2eEvtAna {
         const int id_p_no_veto = ID_p.ID(~((1 << kCRV) | (1 << kUpstream)));
         if(id_p_no_veto == 0 && triggered && track_->Charge() > 0 &&
            track_->PFront() > 80.f && track_->PFront() < 100.f) FillAllHistograms(43);
+
+        // Test sets
+        const bool base_id = (track_->PFront() > 87.f && track_->PFront() < 97.f
+                              && track_->STBoundary()
+                              && triggered
+                              && (is_offspill_ || track_->TFront() < 1650.f)
+                              && (is_offspill_ || track_->TFront() >  475.f)
+                              );
+        if(base_id) {
+          //  trk_cos > 0.49761352 && trk_cos < 0.9 && trk_rmax > 400 && trk_rmax < 700 && trk_ep > 0.054228988 && trk_ep < 1.2 && trk_qual > 0.013558507 && trk_pid > 0.13727944 && trk_trkonlypid > -1
+          bool test_id = true;
+          test_id &= track_->CosThetaFront() > 0.5 && track_->CosThetaFront() < 0.8;
+          test_id &= track_->RMaxFront() > 400. && track_->RMaxFront() < 700.;
+          test_id &= track_->EPFront() > 0.054 && track_->EPFront() < 1.2;
+          test_id &= track_->TrkQual() > 0.014;
+          test_id &= track_->PID() > 0.137;
+          if(test_id) {
+            int test_cut_offset = 0;
+            if(ID_p.CheckBit(kCRV))                       test_cut_offset += kCRVVetoOffset;
+            if(!is_offspill_ && track_->TFront() <= 475.) test_cut_offset += kTimeCutOffset;
+            if(track_->Charge() < 0)                      test_cut_offset += kChargeOffset;
+            FillAllHistograms(51 + test_cut_offset);
+          }
+        }
 
       } // end De selection
 

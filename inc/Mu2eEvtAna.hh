@@ -182,6 +182,45 @@ namespace Mu2eEvtAna {
       return z_wt * t_wt * r_wt;
     }
 
+    // Integral from k_1 to k_2 of the Plestid phase-space approximation spectrum shape
+    double PlestidIntegral(double K_1, double K_2, double KMax, int knockout) {
+      if(KMax <= 0.) return 0.;
+      if(knockout < 0) return 0.;
+      K_1 = std::max(0., std::min(KMax, K_1));
+      K_2 = std::max(0., std::min(KMax, K_2));
+      if(K_1 >= K_2) return 0.;
+      const double power = 2. + 1.5*knockout;
+      const double x_1 = K_1 / KMax;
+      const double x_2 = K_2 / KMax;
+      const double val_1 = (x_1 - 1.)*std::pow(1-x_1, power)*(power*x_1+x_1+1.);
+      const double val_2 = (x_2 - 1.)*std::pow(1-x_2, power)*(power*x_2+x_2+1.);
+      const double integral = val_2 - val_1;
+      return integral;
+    }
+
+    // Plestid spectra
+    double PlestidSpectrum(const double energy, const double kmax, const int knockout) {
+      if(energy <= 0. || energy >= kmax) return 0.;
+
+      const double power = 2. + 1.5*knockout;
+      const double norm = (power + 1.) * (power + 2.) / kmax;
+      const double x = energy / kmax;
+      const double p = norm * x * pow(1.-x, power);
+      return p;
+    }
+
+    // Closure approximation integral from k_1 to k_2 given kmax
+    double ClosureIntegral(double K_1, double K_2, double KMax) {
+      if(KMax <= 0.) return 0.;
+      const double x_1 = std::max(0., std::min(KMax, K_1))/KMax;
+      const double x_2 = std::max(0., std::min(KMax, K_2))/KMax;
+      if(x_1 >= x_2) return 0.;
+      const double val_1 = -1./3.*x_1*x_1*(-20.*pow(x_1,4)+72.*pow(x_1,3) -105.*x_1*x_1 + 80.*x_1 - 30.);
+      const double val_2 = -1./3.*x_2*x_2*(-20.*pow(x_2,4)+72.*pow(x_2,3) -105.*x_2*x_2 + 80.*x_2 - 30.);
+      const double integral = (val_2 - val_1);
+      return integral;
+    }
+
     rooutil::Event*  event_ ; //input TChain wrapper
     TChain* ntuple_; //input ntuple
     TTree*  tree_  = nullptr; //current tree in the TChain

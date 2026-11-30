@@ -84,6 +84,12 @@ namespace DATA {
     datasets.emplace_back(false,  "mds3cb1s5r0102", "nts.mu2e.ensembleMDS3cMix1BB.MDC2025be_best_v2_0.root"              );
     datasets.emplace_back(false,  "mds3db0s5r0102", "nts.mu2e.ensembleMDS3dOnSpill.MDC2025be_best_v2_0-001.root"         );
 
+    // For PID/tests
+    datasets.emplace_back(false,  "fele0b1s5r0102", "nts.mu2e.FlateMinusMix1BB.MDC2025be_best_v2_0.root"                 );
+    datasets.emplace_back(false,  "fpos0b1s5r0102", "nts.mu2e.FlatePlusMix1BB.MDC2025be_best_v2_0.root"                  );
+    datasets.emplace_back(false,  "fmum0b1s5r0102", "nts.mu2e.FlatMuMinusMix1BB.MDC2025be_best_v2_0.root"                );
+    datasets.emplace_back(false,  "fgam0b1s5r0102", "nts.mu2e.FlatGammaMix1BB.MDC2025be_best_v2_0.root"                  );
+
     // Nominal-target OnSpill (unmixed) references for the alternate target samples. There is no CeEndpointOnSpill at
     // au_best_v1_5, so the signal reference is CeMLeadingLog. N(events) and N(gen) are from the mcs datasets; the
     // DIO -001 ntuple holds 122 of the 125 mcs files
