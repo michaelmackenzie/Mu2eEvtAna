@@ -31,13 +31,12 @@ namespace Mu2eEvtAna {
     //-------------------------------------------------
     // Additional functions
 
-    bool FiredAPR() {
+    bool FiredAPR(std::string base_trigger = "TrkDe_80") {
       if(!trig_) return false;
       for(const auto& itr : trig_->NameToIndexMap()) {
         const std::string& name = itr.first;
         bool found = false;
-        // found |= name.find("apr_TrkDe_75") != std::string::npos;
-        found |= name.find("apr_TrkDe_80") != std::string::npos;
+        found |= name.find("apr_" + base_trigger) != std::string::npos;
         if(found) {
           if(trig_->Fired(name)) return true;
         }
@@ -45,13 +44,12 @@ namespace Mu2eEvtAna {
       return false;
     }
 
-    bool FiredCPR() {
+    bool FiredCPR(std::string base_trigger = "TrkDe_80") {
       if(!trig_) return false;
       for(const auto& itr : trig_->NameToIndexMap()) {
         const std::string& name = itr.first;
         bool found = false;
-        // found |= name.find("cpr_TrkDe_75") != std::string::npos;
-        found |= name.find("cpr_TrkDe_80") != std::string::npos;
+        found |= name.find("cpr_" + base_trigger) != std::string::npos;
         if(found) {
           if(trig_->Fired(name)) return true;
         }

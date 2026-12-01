@@ -7,11 +7,23 @@
 
 #include "TTree.h"
 
+#include <array>
 #include <vector>
 
 namespace Mu2eEvtAna {
 
   struct Tree_t {
+
+    // Trigger paths stored as trig_<path> (1: fired; 0: not fired, or the path is not in the input)
+    static constexpr int kNTrigPaths = 17;
+    static constexpr const char* kTrigPaths[kNTrigPaths] = {
+      "apr_TrkDe_75m70p", "apr_TrkDe_75m70p_D0200", "apr_TrkDe_75", "apr_TrkDe_75_D0200",
+      "apr_TrkDe_80m70p", "apr_TrkDe_80m70p_D0200",
+      "cpr_TrkDe_75m70p", "cpr_TrkDe_75m70p_D0200", "cpr_TrkDe_75", "cpr_TrkDe_75_D0200",
+      "cpr_TrkDe_80m70p", "cpr_TrkDe_80m70p_D0200",
+      "calo_NNCE", "calo_RMC", "calo_photon", "calo_cluster_70", "calo_cluster_80"
+    };
+    std::array<int, kNTrigPaths> trig;
 
     // Event info
     int   run;
@@ -70,6 +82,7 @@ namespace Mu2eEvtAna {
     int   trk_id; // selection ID bits (Track_t ID index hist_track_id_), 0 if all cuts pass
     float trk_multitrk_dt; // associations
     float trk_upstream_dt;
+    int   trk_upstream_refl; // N(upstream tracks 40-110 ns before the track): reflection veto if > 0
     float trk_crv_dt;
     float trk_crv_raw_dt;
     float trk_crv_cal_dt; // CRV time propagated via the calorimeter front
@@ -78,6 +91,7 @@ namespace Mu2eEvtAna {
     float trk_crv_y;
     float trk_crv_z;
     int   trk_crv_sector;
+    float trk_crv_prior_dt; // smallest positive raw track - CRV cluster time (latest cluster before the track), -10000 if none
 
     // CRV information
     float crv_z;
@@ -179,6 +193,9 @@ namespace Mu2eEvtAna {
       trk_mc_dp = 0.f;
       trk_mc_pdg = 0.f;
       trk_id = 0;
+      trk_upstream_refl = 0;
+      trk_crv_prior_dt = -10000.f;
+      trig.fill(0);
 
       crv_z = 0.f;
       crv_deltat = 0.f;

@@ -280,19 +280,24 @@ namespace Mu2eEvtAna {
     // and the full dataset names, e.g. "nts.mu2e.RMCPhaseSpace0NExternalMix1BB..."
     struct Match_t { const char* tag; const char* full; Dataset_t dataset; };
     const Match_t matches[] = {
-      {"rmce0", "RMCPhaseSpace0NExternal", kRMCE0    },
-      {"rmce1", "RMCPhaseSpace1NExternal", kRMCE1    },
-      {"rmci0", "RMCPhaseSpace0NInternal", kRMCI0    },
-      {"rmci1", "RMCPhaseSpace1NInternal", kRMCI1    },
-      {"rpce" , "RPCExternal"            , kRPCE     },
-      {"rpci" , "RPCInternal"            , kRPCI     },
-      {"cele" , "CeMLeadingLog"          , kCeMinus  },
-      {"cpos" , "CePLeadingLog"          , kCePlus   },
-      {"cry4a", "CosmicSignal"           , kCosmic   },
-      {"dio00", "DIOtail"                , kDIO      },
-      {"pbar" , "PbarResampling"         , kPbar     },
-      {"fpos" , "FlatePlus"              , kFlatPlus },
-      {"mds"  , "ensembleMDS"            , kEnsemble }
+      {"rmce0", "RMCPhaseSpace0NExternal", kRMCE0      },
+      {"rmce1", "RMCPhaseSpace1NExternal", kRMCE1      },
+      {"rmci0", "RMCPhaseSpace0NInternal", kRMCI0      },
+      {"rmci1", "RMCPhaseSpace1NInternal", kRMCI1      },
+      {"rpce" , "RPCExternal"            , kRPCE       },
+      {"rpci" , "RPCInternal"            , kRPCI       },
+      {"cele" , "CeMLeadingLog"          , kCeMinus    },
+      {"cpos" , "CePLeadingLog"          , kCePlus     },
+      {"cry4a", "CosmicSignal"           , kCosmic     },
+      {"dio00", "DIOtail"                , kDIO        },
+      {"pbar" , "PbarResampling"         , kPbar       },
+      {"fele" , "FlateMinus"             , kFlatMinus  },
+      {"fpos" , "FlatePlus"              , kFlatPlus   },
+      {"fmum" , "FlatMuMinus"            , kFlatMuMinus},
+      {"fmup" , "FlatMuPlus"             , kFlatMuPlus },
+      {"fgam" , "FlatGamma"              , kFlatGamma  },
+      {"mnbs" , "NoPrimary"              , kNoPrimary  },
+      {"mds"  , "ensembleMDS"            , kEnsemble   }
     };
     dataset_ = kUnknown;
     for(const auto& match : matches) {
@@ -302,8 +307,17 @@ namespace Mu2eEvtAna {
       }
     }
     is_offspill_ = name_.Contains("bns5");
+    // candidate tracks from the primary only, for simulated samples with a primary
+    const bool has_track_mc = event_ && event_->trkmcsim;
+    // Not for cosmics: the tracks of a cosmic-ray shower are not related to the recorded event primary (prirel is
+    // none for ~99% of the cosmic tracks above 90 MeV/c), so the check would drop nearly all of them
+    require_primary_ = has_track_mc && dataset_ != kNoPrimary && dataset_ != kEnsemble && dataset_ != kCosmic;
     if(verbose_ > 0 || dataset_ == kUnknown)
       printf("[ConvAna::%s] Name %s --> dataset %s\n", __func__, name_.Data(), DatasetName(dataset_));
+    printf("[ConvAna::%s] Candidate tracks %s\n", __func__,
+           (require_primary_) ? "must come from the event primary" :
+           (!has_track_mc) ? "are not checked for a primary (no track MC info)" :
+           "are not checked for a primary (pileup-only, cosmic, or ensemble sample)");
     if(is_offspill_) printf("[ConvAna::%s] Off-spill sample: no upper t0 edge in any selection\n", __func__);
   }
 
@@ -321,8 +335,13 @@ namespace Mu2eEvtAna {
       case kRPCE    : return "RPCExternal";
       case kRPCI    : return "RPCInternal";
       case kPbar    : return "Pbar";
-      case kFlatPlus: return "FlatPlus";
-      case kEnsemble: return "Ensemble";
+      case kFlatMinus  : return "FlatMinus";
+      case kFlatPlus   : return "FlatPlus";
+      case kFlatMuMinus: return "FlatMuMinus";
+      case kFlatMuPlus : return "FlatMuPlus";
+      case kFlatGamma  : return "FlatGamma";
+      case kNoPrimary  : return "NoPrimary";
+      case kEnsemble   : return "Ensemble";
       default       : return "Unknown";
     }
   }
@@ -796,6 +815,11 @@ namespace Mu2eEvtAna {
     if(verbose_ > 3) printf("[ConvAna::%s] Event %5i:%6i:%8i\n",
                             __func__, evt_.run_, evt_.subrun_, evt_.event_);
 
+    // Identify the input sample, useful for some cases
+    const bool is_dio     = dataset_ == kDIO || dataset_ == kFlatMinus;
+    const bool is_mds     = dataset_ == kEnsemble;
+    const bool is_cosmics = dataset_ == kCosmic;
+
     // all events
     cut_flow_em_.ResetEvent();
     cut_flow_em_.Increment("All");
@@ -810,7 +834,10 @@ namespace Mu2eEvtAna {
     nm1_run1a_.ResetEvent();
 
     // Event-level requirements
-    const bool triggered = trigger_.FiredAPR() || trigger_.FiredCPR();
+    constexpr bool use_d0_trigger = false;
+    const std::string base_trigger = (use_d0_trigger) ? "TrkDe_75m70p_D0200" : "TrkDe_75";
+    const bool triggered = trigger_.FiredAPR(base_trigger) || trigger_.FiredCPR(base_trigger);
+    // const bool triggered = trigger_.Fired("apr_" + base_trigger) || trigger_.Fired("cpr_" + base_trigger);
     const int event_id = (
                           // 1*(evt_.nde_tracks_ != 1) +
                           2*(!triggered)
@@ -824,6 +851,10 @@ namespace Mu2eEvtAna {
       run1a_cut_flow_.Increment("a_track");
       dev_cut_flow_.Increment("a_track");
       if(!track_->IsGood()) continue; // if not a properly fit track, skip it
+      if(require_primary_ && !track_->IsPrimaryAssociated()) { // e.g. a pileup track in a primary sample
+        ++n_nonprimary_tracks_;
+        continue;
+      }
       dev_cut_flow_.Increment("a_converged_track");
       run1a_cut_flow_.Increment("a_converged_track");
       if(track_->PFront() <= 0.) continue;
@@ -972,6 +1003,9 @@ namespace Mu2eEvtAna {
           FillAllHistograms(74 + cut_opt_offset);
         }
 
+        // For optimization studies
+        if(track_->PFront() > 100.f && track_->Charge() < 0) FillAllHistograms(81);
+
         // Version provided by Natalie from detailed selection optimization
         bool prv_opt_id = true;
         bool charge_cut = track_->Charge() < 0;
@@ -979,7 +1013,6 @@ namespace Mu2eEvtAna {
         prv_opt_id &= (trigger_.FiredAPR() || trigger_.FiredCPR()); if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("trigger");
         prv_opt_id &= upstream_veto; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("upstream_reflection");
         prv_opt_id &= multi_trk; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("multi_trk");
-        if(track_->PFront() > 100.f && prv_opt_id && charge_cut) FillAllHistograms(81); // For input to Natalie's code
         prv_opt_id &= track_->PID() > 0.54f && track_->ECluster() > 0.; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("PID");
         prv_opt_id &= track_->TanDipFront() > 0.575f && track_->TanDipFront() < 0.85f; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("tan_dip");
         prv_opt_id &= track_->STBoundary() > 0; if(prv_opt_id && charge_cut) dev_cut_flow_.Increment("st_boundary");
@@ -1013,7 +1046,9 @@ namespace Mu2eEvtAna {
           }
         }
 
-        if(prv_opt_id && track_->PFront() > 94. && track_->PFront() < 110.) {
+        const double pmin = (is_dio || is_mds) ? 97. : 90.;
+        const double pmax = 110.;
+        if(prv_opt_id && track_->PFront() > pmin && track_->PFront() < pmax) {
           int cut_opt_offset = 0;
           if(Run1AID.CheckBit(kCRV)) cut_opt_offset += kCRVVetoOffset;
           if(!charge_cut) cut_opt_offset += kChargeOffset;
@@ -1027,7 +1062,7 @@ namespace Mu2eEvtAna {
           else                       FillAllHistograms(78 + offset_1d);
 
           // Print cosmics that pass all cuts
-          if(offset_1d == 0 && name_.Contains("cry4a")) {
+          if(offset_1d == 0 && is_cosmics) {
             printf("[ConvAna::%s] Event %5i:%6i:%8i passes Run 1A selection\n",
                    __func__, evt_.run_, evt_.subrun_, evt_.event_);
             track_->Print("banner");
@@ -1071,7 +1106,7 @@ namespace Mu2eEvtAna {
             test_id &= track_->D0Front() > -60.;
             test_id &= track_->D0Front() <  94.;
             test_id &= track_->NActive() >= 17;
-            test_id &= track_->PFront() > 94. && track_->PFront() < 110.;
+            test_id &= track_->PFront() > pmin && track_->PFront() < pmax;
             test_id &= is_offspill_ || (track_->TFront() > 540. && track_->TFront() < 1650.);
             if(test_id) {
               int cut_opt_offset = 0;
@@ -1287,6 +1322,8 @@ namespace Mu2eEvtAna {
 
   void ConvAna::EndJob() {
     printf("ConvAna::%s\n", __func__);
+    if(require_primary_)
+      printf("Candidate tracks not from the event primary (skipped): %lld\n", n_nonprimary_tracks_);
     printf("Nominal e- cut-flow:\n");
     cut_flow_em_.Print();
     printf("Nominal e+ cut-flow:\n");

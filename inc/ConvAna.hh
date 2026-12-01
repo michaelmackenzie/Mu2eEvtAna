@@ -30,19 +30,24 @@ namespace Mu2eEvtAna {
     // Sample type, inferred from the analysis name (name_)
     enum Dataset_t {
       kUnknown = 0,
-      kCeMinus,  // cele: CeM leading log
-      kCePlus,   // cpos: CeP leading log
-      kCosmic,   // cry4a: cosmic signal
-      kDIO,      // dio00: DIO tail
-      kRMCE0,    // rmce0: RMC external conversion, 0 neutron knockout
-      kRMCE1,    // rmce1: RMC external conversion, 1 neutron knockout
-      kRMCI0,    // rmci0: RMC internal conversion, 0 neutron knockout
-      kRMCI1,    // rmci1: RMC internal conversion, 1 neutron knockout
-      kRPCE,     // rpce: RPC external conversion
-      kRPCI,     // rpci: RPC internal conversion
-      kPbar,     // pbar: antiproton resampling
-      kFlatPlus, // fpos: flat e+
-      kEnsemble  // mds: mock data ensemble
+      kCeMinus,     // cele: CeM leading log
+      kCePlus,      // cpos: CeP leading log
+      kCosmic,      // cry4a: cosmic signal
+      kDIO,         // dio00: DIO tail
+      kRMCE0,       // rmce0: RMC external conversion, 0 neutron knockout
+      kRMCE1,       // rmce1: RMC external conversion, 1 neutron knockout
+      kRMCI0,       // rmci0: RMC internal conversion, 0 neutron knockout
+      kRMCI1,       // rmci1: RMC internal conversion, 1 neutron knockout
+      kRPCE,        // rpce: RPC external conversion
+      kRPCI,        // rpci: RPC internal conversion
+      kPbar,        // pbar: antiproton resampling
+      kFlatMinus,   // fele: flat e-
+      kFlatPlus,    // fpos: flat e+
+      kFlatMuMinus, // fmum: flat mu-
+      kFlatMuPlus,  // fmup: flat mu+
+      kFlatGamma,   // fgam: flat photon (RMC spectrum weights)
+      kNoPrimary,   // mnbs: no primary, pileup only
+      kEnsemble     // mds: mock data ensemble
     };
 
     ConvAna(int verbose = 0);
@@ -107,6 +112,12 @@ namespace Mu2eEvtAna {
     NMinusOne          nm1_run1a_                       ; // N-1 efficiencies, Run 1A paper selection
 
     Dataset_t          dataset_ = kUnknown              ; // input sample type
+    // Candidate tracks must come from the event primary (the track's main MC particle is the primary or a descendant):
+    // set for simulated samples with a primary, not for pileup-only (NoPrimary) samples, cosmics, the ensembles, or inputs
+    // without track MC info. Pileup tracks of a primary sample would otherwise carry its weight, e.g. the flat photon
+    // sample's spectrum weight of the photon. All tracks still enter the event-level vetoes.
+    Bool_t             require_primary_ = false         ;
+    Long64_t           n_nonprimary_tracks_ = 0         ; // candidate tracks skipped by require_primary_
     Bool_t             fill_verbose_sys_ = false        ; // add additional info with each systematic
 
     SysHist_t*         sys_hists_[kMaxHists]            ; // systematic histograms

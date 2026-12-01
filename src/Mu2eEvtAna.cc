@@ -548,6 +548,7 @@ namespace Mu2eEvtAna {
     Tree->tree->Branch("trk_id"                 , &Tree->trk_id                  );
     Tree->tree->Branch("trk_multitrk_dt"        , &Tree->trk_multitrk_dt         );
     Tree->tree->Branch("trk_upstream_dt"        , &Tree->trk_upstream_dt         );
+    Tree->tree->Branch("trk_upstream_refl"      , &Tree->trk_upstream_refl       );
     Tree->tree->Branch("trk_crv_dt"             , &Tree->trk_crv_dt              );
     Tree->tree->Branch("trk_crv_raw_dt"         , &Tree->trk_crv_raw_dt          );
     Tree->tree->Branch("trk_crv_cal_dt"         , &Tree->trk_crv_cal_dt          );
@@ -556,6 +557,9 @@ namespace Mu2eEvtAna {
     Tree->tree->Branch("trk_crv_y"              , &Tree->trk_crv_y               );
     Tree->tree->Branch("trk_crv_z"              , &Tree->trk_crv_z               );
     Tree->tree->Branch("trk_crv_sector"         , &Tree->trk_crv_sector          );
+    Tree->tree->Branch("trk_crv_prior_dt"       , &Tree->trk_crv_prior_dt        );
+    for(int i = 0; i < Tree_t::kNTrigPaths; ++i)
+      Tree->tree->Branch((std::string("trig_") + Tree_t::kTrigPaths[i]).c_str(), &Tree->trig[i]);
   }
 
   //------------------------------------------------------------------------------------
@@ -1004,6 +1008,17 @@ namespace Mu2eEvtAna {
     Tree->event = evt_.event_;
     Tree->weight = evt_.weight_;
 
+    // Trigger paths (paths missing from the input are stored as not fired, with a warning on the first event)
+    static bool warned_missing_trig = false;
+    for(int i = 0; i < Tree_t::kNTrigPaths; ++i) {
+      const char* path = Tree_t::kTrigPaths[i];
+      const bool present = trigger_.trig_ && trigger_.trig_->NameToIndexMap().count(path) > 0;
+      if(!present && !warned_missing_trig)
+        printf("[Mu2eEvtAna::%s] Warning: trigger path %s not in the input, trig_%s is 0\n", __func__, path, path);
+      Tree->trig[i] = (present && trigger_.Fired(std::string(path))) ? 1 : 0;
+    }
+    warned_missing_trig = true;
+
     if(Track) {
       Tree->trk_p = Track->PFront();
       Tree->trk_t0 = Track->TFront();
@@ -1055,6 +1070,7 @@ namespace Mu2eEvtAna {
 
       // For CRV deadtime estimates
       float min_crv_time(-10000.f), min_crv_raw_time(-10000.f), min_crv_cal_time(-10000.f), min_crv_st_time(-10000.f);
+      float min_crv_prior_time(-10000.f); // closest cluster before the track (raw time difference > 0)
       CRVCluster_t* raw_stub(nullptr); // cluster closest in raw time
       for(int icrv = 0; icrv < evt_.ncrv_clusters_; ++icrv) {
         CRVCluster_t* stub = &crv_clusters_[icrv];
@@ -1063,6 +1079,7 @@ namespace Mu2eEvtAna {
           min_crv_raw_time = raw_dt;
           raw_stub = stub;
         }
+        if(raw_dt > 0.f && (min_crv_prior_time < 0.f || raw_dt < min_crv_prior_time)) min_crv_prior_time = raw_dt;
         const float dt_cal = Track->TFront() - stub->TimeViaCaloFront();
         const float dt_st  = Track->TFront() - stub->TimeViaSTBack();
         if(std::fabs(dt_cal) < std::fabs(min_crv_cal_time)) min_crv_cal_time = dt_cal; // each path hypothesis separately
@@ -1071,6 +1088,7 @@ namespace Mu2eEvtAna {
         if(std::fabs(dt) < std::fabs(min_crv_time)) min_crv_time = dt;
       }
       Tree->trk_crv_raw_dt = min_crv_raw_time;
+      Tree->trk_crv_prior_dt = min_crv_prior_time;
       Tree->trk_crv_dt = min_crv_time;
       Tree->trk_crv_cal_dt = min_crv_cal_time;
       Tree->trk_crv_st_dt = min_crv_st_time;
@@ -1081,6 +1099,7 @@ namespace Mu2eEvtAna {
 
       // Upstream and Multi-track associations
       float min_multitrk_dt(-10000.f), min_upstream_dt(-10000.f);
+      int n_upstream_refl = 0;
       for(int i = 0; i < evt_.ntracks_; ++i) {
         if(&tracks_[i] == &(*Track)) continue; // skip this track
         const auto alt_trk = &tracks_[i];
@@ -1093,6 +1112,10 @@ namespace Mu2eEvtAna {
         }
 
         // potential upstream partners
+        if(alt_trk->PZFront() < 0.f) { // reflection candidates (ConvAna upstream veto window)
+          const float dt = Track->TFront() - alt_trk->TFront();
+          if(dt >= 40.f && dt <= 110.f) ++n_upstream_refl;
+        }
         if(alt_trk->PZFront() < 0.f && alt_trk->TFront() < Track->TFront() - 25.f) {
           const float dt = Track->TFront() - alt_trk->TFront();
           if(std::fabs(dt) < std::fabs(min_upstream_dt)) min_upstream_dt = dt;
@@ -1100,6 +1123,7 @@ namespace Mu2eEvtAna {
       }
       Tree->trk_multitrk_dt = min_multitrk_dt;
       Tree->trk_upstream_dt = min_upstream_dt;
+      Tree->trk_upstream_refl = n_upstream_refl;
     }
 
     Tree->tree->Fill();
