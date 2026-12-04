@@ -123,6 +123,8 @@ namespace Mu2eEvtAna {
     hist_sets[ 47] = new hist_info_t("e+: no calo cluster"              ,  true, false, false, false, false,  true,  true, false);
     hist_sets[ 50] = new hist_info_t("e+: no CRV veto"                  ,  true, false, false, false,  true, false,  true, false);
     hist_sets[ 51] = new hist_info_t("e+: Test cut set"                 ,  true, false, false, false,  true, false,  true, false);
+    hist_sets[ 52] = new hist_info_t("e+: Test cut set"                 ,  true, false, false, false,  true, false,  true, false);
+    hist_sets[ 55] = new hist_info_t("e+: cut-and-count analysis set"   ,  true, false, false, false,  true, false,  true, false);
     hist_sets[ 60] = new hist_info_t("e-: Run 1A ID"                    ,  true,  true,  true,  true,  true,  true,  true, false);
     hist_sets[ 62] = new hist_info_t("e-: Run 1A ID + upstream veto"    ,  true,  true,  true,  true,  true,  true,  true, false);
     hist_sets[ 65] = new hist_info_t("e-: Run 1A ID, loose time"        ,  true,  true,  true,  true,  true,  true,  true, false);
@@ -1286,6 +1288,37 @@ namespace Mu2eEvtAna {
         if(id_p_no_veto == 0 && triggered && track_->Charge() > 0 &&
            track_->PFront() > 80.f && track_->PFront() < 100.f) FillAllHistograms(43);
 
+        // Cross-check the Stntuple-based cut-and-count analysis selection
+        {
+          bool crv_veto = false;
+          for(int icrv = 0; icrv < evt_.ncrv_clusters_; ++icrv) {
+            CRVCluster_t* stub = &crv_clusters_[icrv];
+            const double dt = track_->TFront() - stub->Time();
+            if(-25.f > dt && dt < 155.f) {
+              crv_veto = true;
+              break;
+            }
+          }
+          bool test_id = track_->PFront() > 87.f && track_->PFront() < 97.f;
+          test_id &= triggered;
+          test_id &= is_offspill_ || track_->TFront() < 1650.f;
+          test_id &= track_->D0Front() >= -100.f && track_->D0Front() <= 80.f;
+          test_id &= track_->RMaxFront() >= 400.f && track_->RMaxFront() <= 620.f;
+          test_id &= track_->TanDipFront() >= 0.55f && track_->TanDipFront() <= 1.65f;
+          test_id &= track_->NActive() >= 10;
+          test_id &= track_->TErrFront() <= 10.f;
+          test_id &= track_->AltTrkQual() > 0.25f; // FIXME: Update the MVA
+          test_id &= track_->TZSlope() >= -0.002 || std::fabs(track_->TZSlopeSig()) <= 2.f;
+
+          if(test_id) {
+            int test_cut_offset = 0;
+            if(crv_veto)                                  test_cut_offset += kCRVVetoOffset;
+            if(!is_offspill_ && track_->TFront() <= 450.) test_cut_offset += kTimeCutOffset;
+            if(track_->Charge() < 0)                      test_cut_offset += kChargeOffset;
+            FillAllHistograms(55 + test_cut_offset);
+          }
+        }
+
         // Test sets
         const bool base_id = (track_->PFront() > 87.f && track_->PFront() < 97.f
                               && track_->STBoundary()
@@ -1307,6 +1340,28 @@ namespace Mu2eEvtAna {
             if(!is_offspill_ && track_->TFront() <= 475.) test_cut_offset += kTimeCutOffset;
             if(track_->Charge() < 0)                      test_cut_offset += kChargeOffset;
             FillAllHistograms(51 + test_cut_offset);
+          }
+        }
+        if(base_id) {
+          bool test_id = true;
+          test_id &= is_offspill_ || track_->TFront() >=  500.;
+          test_id &= track_->CosThetaFront() > 0.5 && track_->CosThetaFront() < 0.7;
+          test_id &= track_->RMaxFront() > 400. && track_->RMaxFront() < 650.;
+          if(track_->ECluster() > 0.) { // has a calo cluster for PID
+            test_id &= track_->EPFront() < 1.2;
+            test_id &= track_->PID() > 0.1;
+          } else { // no calo cluster for PID
+            test_id &= track_->TrkPID() > 0.1;
+            test_id &= track_->AltTrkQual() > 0.03;
+            test_id &= track_->CosmicID() > 0.2;
+          }
+          // test_id &= track_->TrkQual() > 0.014;
+          if(test_id) {
+            int test_cut_offset = 0;
+            if(ID_p.CheckBit(kCRV))                       test_cut_offset += kCRVVetoOffset;
+            if(!is_offspill_ && track_->TFront() <= 475.) test_cut_offset += kTimeCutOffset;
+            if(track_->Charge() < 0)                      test_cut_offset += kChargeOffset;
+            FillAllHistograms(52 + test_cut_offset);
           }
         }
 
