@@ -319,5 +319,91 @@ class TestCppFixtures(unittest.TestCase):
                     sc.load(os.path.join(fixtures, name))
 
 
+class TestTreeAliases(unittest.TestCase):
+    def _cpp_branches(self):
+        path = os.path.join(REPO, "src", "Mu2eEvtAna.cc")
+        if not os.path.exists(path):
+            self.skipTest("C++ sources not present")
+        text = _read(path)
+        start = text.index("void Mu2eEvtAna::BookTree")
+        end = text.index("kNTrigPaths", start)
+        names = re.findall(r'Branch\("([^"]+)"', text[start:end])
+        hdr = _read(os.path.join(REPO, "inc", "Tree_t.hh"))
+        block = hdr[hdr.index("kTrigPaths"):]
+        paths = re.findall(r'"([^"]+)"', block[:block.index("};")])
+        return names + ["trig_" + p for p in paths]
+
+    def test_branch_list_matches_cpp(self):
+        self.assertEqual(sc.TREE_BRANCHES, self._cpp_branches())
+
+    def test_alias_sources_are_tree_branches(self):
+        self.assertFalse([b for b in sc.TREE_ALIASES if b not in sc.TREE_BRANCHES])
+        self.assertFalse([b for b in sc.TREE_RELATED if b not in sc.TREE_BRANCHES])
+
+    def test_alias_targets_are_registry_variables(self):
+        missing = [v for v in sc.TREE_ALIASES.values() if sc.find_variable(v) is None]
+        self.assertEqual(missing, [])
+
+    def test_aliases_are_one_to_one_and_scalar(self):
+        self.assertEqual(len(set(sc.TREE_ALIASES.values())), len(sc.TREE_ALIASES))
+        self.assertFalse([v for v in sc.TREE_ALIASES.values() if sc.find_variable(v).multi])
+
+    def test_lookup_both_ways(self):
+        self.assertEqual(sc.variable_for_branch("trk_p"), "trk.p")
+        self.assertEqual(sc.branch_for_variable("trk.p"), "trk_p")
+        self.assertIsNone(sc.variable_for_branch("trk_crv_x"))
+        self.assertIsNone(sc.branch_for_variable("crv.dt"))
+        for br, var in sc.TREE_ALIASES.items():
+            self.assertEqual(sc.branch_for_variable(var), br)
+
+    def test_unmapped_branches(self):
+        un = sc.unmapped_branches()
+        self.assertIn("trk_crv_x", un)
+        self.assertNotIn("trk_p", un)
+        self.assertEqual(len(un) + len(sc.TREE_ALIASES), len(sc.TREE_BRANCHES))
+        self.assertEqual(sc.unmapped_branches(["trk_p", "nope"]), ["nope"])
+
+    def test_alias_units_are_defined(self):
+        # time differences are in ns, as the tree stores them
+        for br, var in sc.TREE_ALIASES.items():
+            if br.endswith("_dt"):
+                self.assertEqual(sc.find_variable(var).units, "ns", var)
+
+
+class TestVetoWindowVariables(TestEvaluate):
+    def test_window_as_outside_cut(self):
+        cut = {"var": "trk.upstream_dt", "outside": [40, 110]}
+        self.assertTrue(self.evaluate(cut, trk_upstream_dt=-10000.0))   # no partner: passes
+        self.assertTrue(self.evaluate(cut, trk_upstream_dt=39.9))
+        self.assertFalse(self.evaluate(cut, trk_upstream_dt=40.0))
+        self.assertTrue(self.evaluate(cut, trk_upstream_dt=110.0))      # upper edge open, as the "outside" predicate
+
+    def test_python_accessors(self):
+        try:
+            import selections as sel
+        except ImportError:
+            self.skipTest("pyevtana not available")
+
+        class T:
+            def __init__(self, index, t0, pz, pdg=11):
+                self.index, self.t0, self.front_pz, self.pdg, self.is_good = index, t0, [pz], pdg, True
+
+        class E:
+            tracks = [T(0, 1000.0, 50.0), T(1, 930.0, -50.0), T(2, 975.0, -50.0), T(3, 900.0, 40.0), T(4, 990.0, -5.0)]
+            crv_times = [980.0, 1030.0, 400.0]
+
+        t, e = E.tracks[0], E
+        acc = sel.PY_VARIABLES
+        # upstream partners more than 25 ns earlier: 930 (dt 70); 975 is only 25 ns earlier; 990 is too close
+        self.assertEqual(acc["trk.upstream_dt"](t, e), 70.0)
+        self.assertEqual(acc["trk.upstream_dt"](E.tracks[3], e), -10000.0)
+        self.assertEqual(acc["trk.multitrk_dt"](t, e), 100.0)           # the other downstream electron at 900
+        self.assertEqual(acc["trk.crv_raw_dt"](t, e), 20.0)             # |20| < |-30| < |600|
+        self.assertEqual(acc["trk.crv_prior_dt"](t, e), 20.0)           # latest cluster before the track
+        e2 = type("E2", (), {"tracks": E.tracks, "crv_times": []})
+        self.assertEqual(acc["trk.crv_raw_dt"](t, e2), -10000.0)
+        self.assertEqual(acc["trk.crv_prior_dt"](t, e2), -10000.0)
+
+
 if __name__ == "__main__":
     unittest.main()

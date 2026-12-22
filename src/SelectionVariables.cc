@@ -37,6 +37,32 @@ namespace Mu2eEvtAna {
       }
       return false;
     }
+    // Nearest-in-time other good upstream track: the signed time difference (track minus other, ns) with the smallest
+    // magnitude among good tracks with negative pz at the tracker front that are more than 25 ns earlier than the
+    // candidate. Read from the value the analyzer stores per downstream electron track (-10000 if there is no such track).
+    // Same quantity as the per-track tree branch of the sparse trees.
+    double UpstreamDt(const Ctx& c) { return c.trk->min_upstream_dt_; }
+    // Same for the nearest other good downstream track of the same particle hypothesis (any time, either sign).
+    double MultiTrackDt(const Ctx& c) { return c.trk->min_multitrk_dt_; }
+
+    // Track time minus the time of the CRV coincidence clusters: the value of smallest magnitude in each definition
+    // (-10000 if the event has no CRV cluster, so it never falls in a window around zero).
+    struct CRVDts { float raw = -10000.f, prior = -10000.f, propagated = -10000.f; };
+    CRVDts CRVTimeDiffs(const Ctx& c) {
+      CRVDts d;
+      const float t0 = c.trk->TFront();
+      for(int i = 0; i < c.ana->evt_.ncrv_clusters_; ++i) {
+        const CRVCluster_t* stub = &c.ana->crv_clusters_[i];
+        const float raw_dt = t0 - stub->Time();
+        if(std::fabs(raw_dt) < std::fabs(d.raw)) d.raw = raw_dt;
+        if(raw_dt > 0.f && (d.prior < 0.f || raw_dt < d.prior)) d.prior = raw_dt; // latest cluster before the track
+        const float dt_cal = t0 - stub->TimeViaCaloFront(); // CRV time propagated to the calorimeter front
+        const float dt_st  = t0 - stub->TimeViaSTBack();    // and to the stopping target
+        const float dt = (std::fabs(dt_cal) < std::fabs(dt_st)) ? dt_cal : dt_st;
+        if(std::fabs(dt) < std::fabs(d.propagated)) d.propagated = dt;
+      }
+      return d;
+    }
     bool MultiTrack(const Ctx& c) {
       const auto* ana = c.ana;
       for(int i = 0; i < ana->evt_.ntracks_; ++i) {
@@ -87,6 +113,12 @@ namespace Mu2eEvtAna {
         const auto* stub = c.trk->BestCRVStub(0);
         return stub ? double(c.trk->TFront() - stub->Time()) : 1.e6;
       }),
+      // Continuous veto-window variables: a window is a cut such as {"var": "trk.upstream_dt", "outside": [40, 110]}
+      Scalar("trk.upstream_dt", "ns"   , "track t0 minus the t0 of the nearest other good upstream track more than 25 ns earlier (-10000 if none)", [](const Ctx& c) { return UpstreamDt(c); }),
+      Scalar("trk.multitrk_dt", "ns"   , "track t0 minus the t0 of the nearest other good downstream track of the same hypothesis (-10000 if none)", [](const Ctx& c) { return MultiTrackDt(c); }),
+      Scalar("trk.crv_raw_dt" , "ns"   , "track t0 minus the time of the CRV cluster nearest in time (-10000 if no CRV cluster)", [](const Ctx& c) { return CRVTimeDiffs(c).raw; }),
+      Scalar("trk.crv_prior_dt", "ns"  , "track t0 minus the time of the latest CRV cluster before the track, > 0 (-10000 if none)", [](const Ctx& c) { return CRVTimeDiffs(c).prior; }),
+      Scalar("trk.crv_dt"     , "ns"   , "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, nearest in time (-10000 if no CRV cluster)", [](const Ctx& c) { return CRVTimeDiffs(c).propagated; }),
       Multi ("crv.dt"         , "ns"   , "track t0 minus the time of each CRV coincidence cluster in the event (one value per cluster)",
              [](const Ctx& c, Vec& out) {
                for(int i = 0; i < c.ana->evt_.ncrv_clusters_; ++i) out.push_back(c.trk->TFront() - c.ana->crv_clusters_[i].Time());

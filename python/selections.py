@@ -302,6 +302,52 @@ def _multi_trk(t, e):
     return 0.0
 
 
+def _upstream_dt(t, e):
+    """Track t0 minus the t0 of the nearest good upstream track more than 25 ns earlier (-10000 if none)."""
+    best = -10000.0
+    for other in e.tracks:
+        if other.index == t.index or not other.is_good or _front_pz(other) >= 0.0:
+            continue
+        if other.t0 < t.t0 - 25.0:
+            dt = t.t0 - other.t0
+            if abs(dt) < abs(best):
+                best = dt
+    return best
+
+
+def _multitrk_dt(t, e):
+    """Track t0 minus the t0 of the nearest other good downstream track of the same hypothesis (-10000 if none)."""
+    best = -10000.0
+    for other in e.tracks:
+        if other.index == t.index or not other.is_good:
+            continue
+        if abs(other.pdg) == abs(t.pdg) and _front_pz(other) > 0.0:
+            dt = t.t0 - other.t0
+            if abs(dt) < abs(best):
+                best = dt
+    return best
+
+
+def _crv_raw_dt(t, e):
+    """Track t0 minus the time of the CRV cluster nearest in time (-10000 if none)."""
+    best = -10000.0
+    for c in e.crv_times:
+        dt = t.t0 - c
+        if abs(dt) < abs(best):
+            best = dt
+    return best
+
+
+def _crv_prior_dt(t, e):
+    """Track t0 minus the time of the latest CRV cluster before the track, > 0 (-10000 if none)."""
+    best = -10000.0
+    for c in e.crv_times:
+        dt = t.t0 - c
+        if dt > 0.0 and (best < 0.0 or dt < best):
+            best = dt
+    return best
+
+
 #: variable name -> accessor ``f(track, event)``; a list for a multi-valued variable.
 #: Must cover exactly the variables marked ``python`` in ``selection_config.VARIABLES``.
 PY_VARIABLES = {
@@ -328,6 +374,10 @@ PY_VARIABLES = {
     "trk.fitcon":       lambda t, e: t.fitcon,
     "trk.upstream_veto": _upstream_veto,
     "trk.multi_trk":    _multi_trk,
+    "trk.upstream_dt":  _upstream_dt,
+    "trk.multitrk_dt":  _multitrk_dt,
+    "trk.crv_raw_dt":   _crv_raw_dt,
+    "trk.crv_prior_dt": _crv_prior_dt,
     "crv.dt":           lambda t, e: [t.t0 - c for c in e.crv_times],
     "evt.apr":          lambda t, e: 1.0 if e.apr else 0.0,
     "evt.cpr":          lambda t, e: 1.0 if e.cpr else 0.0,

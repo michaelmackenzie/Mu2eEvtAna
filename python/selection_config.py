@@ -93,6 +93,15 @@ VARIABLES = [
     _v("trk.multi_trk", "", "1 if another downstream electron-like track is within 150 ns, else 0"),
     _v("trk.crv_best_dt", "ns", "track t0 minus the time of the best-matched CRV cluster "
                                 "(1e6 if none)", python=False),
+    _v("trk.upstream_dt", "ns", "track t0 minus the t0 of the nearest other good upstream track more than 25 ns earlier "
+                                "(-10000 if none)"),
+    _v("trk.multitrk_dt", "ns", "track t0 minus the t0 of the nearest other good downstream track of the same hypothesis "
+                                "(-10000 if none)"),
+    _v("trk.crv_raw_dt", "ns", "track t0 minus the time of the CRV cluster nearest in time (-10000 if no CRV cluster)"),
+    _v("trk.crv_prior_dt", "ns", "track t0 minus the time of the latest CRV cluster before the track, > 0 "
+                                 "(-10000 if none)"),
+    _v("trk.crv_dt", "ns", "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, "
+                           "nearest in time (-10000 if no CRV cluster)", python=False),
     _v("crv.dt", "ns", "track t0 minus the time of each CRV coincidence cluster in the event "
                        "(one value per cluster)", multi=True),
     # event
@@ -121,6 +130,114 @@ _BY_NAME = {v.name: v for v in VARIABLES}
 
 def find_variable(name: str) -> Optional[Variable]:
     return _BY_NAME.get(name)
+
+
+# --------------------------------------------------------------------------------------
+# tree branches <-> registry variables
+# --------------------------------------------------------------------------------------
+
+#: the branches of the per-event trees ``Ana/Hist/trs_<id>/tree``, as booked by ``Mu2eEvtAna::BookTree``
+#: (a test keeps this list in step with the C++), plus one ``trig_<path>`` branch per trigger path
+TREE_BRANCHES = [
+    "run", "subrun", "event", "weight", "train", "trk_p", "trk_t0", "trk_d0", "trk_tandip", "trk_cos",
+    "trk_cluster", "trk_ep", "trk_dt", "trk_rmax", "trk_nactive", "trk_active_ratio", "trk_null_ratio",
+    "trk_active_mat_ratio", "trk_fitcon", "trk_logfitcon", "trk_momerr", "trk_t0err", "trk_tzslope",
+    "trk_tzslope_sig", "trk_tzslope_ratio", "trk_ttslope", "trk_ttslope_unc", "trk_pexit_diff", "trk_qual",
+    "trk_pid", "trk_trkonlypid", "trk_altqual", "trk_altpid", "trk_cosmicid", "trk_charge", "trk_nst_down",
+    "trk_nst_up", "trk_stboundary", "trk_nipa", "trk_opa", "trk_ntsda", "trk_tsda_r", "trk_tsda_p",
+    "trk_tsda_pt", "trk_tsda_cos", "trk_tsda_pr", "trk_tsda_dt", "trk_tsda_dp", "trk_tsda_inbounds",
+    "trk_mc_dp", "trk_mc_pdg", "trk_id", "trk_multitrk_dt", "trk_upstream_dt", "trk_upstream_refl",
+    "trk_crv_dt", "trk_crv_raw_dt", "trk_crv_cal_dt", "trk_crv_st_dt", "trk_crv_x", "trk_crv_y", "trk_crv_z",
+    "trk_crv_sector", "trk_crv_prior_dt",
+]
+TREE_TRIGGER_PATHS = [
+    "apr_TrkDe_75m70p", "apr_TrkDe_75m70p_D0200", "apr_TrkDe_75", "apr_TrkDe_75_D0200",
+    "apr_TrkDe_80m70p", "apr_TrkDe_80m70p_D0200",
+    "cpr_TrkDe_75m70p", "cpr_TrkDe_75m70p_D0200", "cpr_TrkDe_75", "cpr_TrkDe_75_D0200",
+    "cpr_TrkDe_80m70p", "cpr_TrkDe_80m70p_D0200",
+    "calo_NNCE", "calo_RMC", "calo_photon", "calo_cluster_70", "calo_cluster_80",
+]
+TREE_BRANCHES = TREE_BRANCHES + ["trig_" + p for p in TREE_TRIGGER_PATHS]
+
+#: tree branch -> registry variable, for the branches that hold the same quantity as the variable: the same
+#: accessor or computation, the same units and the same value when the quantity is undefined. Each pair was
+#: checked against both fill codes (``FillTree`` in ``src/Mu2eEvtAna.cc``, ``src/SelectionVariables.cc``).
+#: A cut on the variable and a cut on the branch select the same candidates, so a cut found on the tree can be
+#: written to a selection set with the variable name.
+TREE_ALIASES = {
+    "trk_p": "trk.p",
+    "trk_t0": "trk.t0",
+    "trk_t0err": "trk.t0err",
+    "trk_charge": "trk.charge",
+    "trk_d0": "trk.d0",
+    "trk_rmax": "trk.rmax",
+    "trk_tandip": "trk.tdip",
+    "trk_cos": "trk.cos_theta",
+    "trk_nactive": "trk.nactive",
+    "trk_fitcon": "trk.fitcon",
+    "trk_qual": "trk.trkqual",
+    "trk_altqual": "trk.alt_trkqual",
+    "trk_pid": "trk.pid",
+    "trk_altpid": "trk.alt_pid",
+    "trk_trkonlypid": "trk.trkpid",
+    "trk_cosmicid": "trk.cosmic_id",
+    "trk_cluster": "trk.cluster_e",
+    "trk_ep": "trk.ep",
+    "trk_tzslope": "trk.tz_slope",
+    "trk_stboundary": "trk.st_boundary",
+    "trk_opa": "trk.opa_inter",
+    "trk_ntsda": "trk.tsda_inter",
+    "trk_mc_dp": "mc.delta_p",
+    "trk_mc_pdg": "mc.pdg",
+    "trk_multitrk_dt": "trk.multitrk_dt",
+    "trk_upstream_dt": "trk.upstream_dt",
+    "trk_crv_raw_dt": "trk.crv_raw_dt",
+    "trk_crv_prior_dt": "trk.crv_prior_dt",
+    "trk_crv_dt": "trk.crv_dt",
+}
+
+#: branches that are related to a variable but not equal to it, and how
+TREE_RELATED = {
+    "trk_nst_down": "trk.n_st_inter is trk_nst_down + trk_nst_up",
+    "trk_nst_up": "trk.n_st_inter is trk_nst_down + trk_nst_up",
+    "trk_upstream_refl": "trk.upstream_veto is 1 exactly when trk_upstream_refl > 0 (all upstream tracks with a time "
+                         "difference in [40, 110] ns, not only the nearest one)",
+    "trk_upstream_dt": "trk.upstream_veto looks at every upstream partner in [40, 110] ns; the nearest partner "
+                       "(trk.upstream_dt) can lie outside that window while another partner is inside",
+    "trk_crv_dt": "crv.dt has one value per CRV cluster and no propagation; trk.crv_dt is the nearest-in-time "
+                  "propagated value (trk.crv_raw_dt the unpropagated one)",
+    "trk_crv_raw_dt": "crv.dt (every cluster) needs \"quant\"; its nearest value in time is trk.crv_raw_dt",
+    "trig_apr_TrkDe_80m70p": "evt.apr is the APR trigger decision, not one path",
+}
+
+
+def variable_for_branch(branch: str) -> Optional[str]:
+    """The registry variable equal to the tree branch, or ``None`` if there is none."""
+    return TREE_ALIASES.get(branch)
+
+
+def branch_for_variable(name: str) -> Optional[str]:
+    """The tree branch equal to the registry variable, or ``None`` if there is none."""
+    for br, var in TREE_ALIASES.items():
+        if var == name:
+            return br
+    return None
+
+
+def unmapped_branches(branches=None) -> list:
+    """The branches (default: all tree branches) that have no registry variable, in tree order.
+    Passing a list reports the ones in it that are not aliased, including names that are not tree branches."""
+    return [b for b in (TREE_BRANCHES if branches is None else branches) if b not in TREE_ALIASES]
+
+
+def alias_table(markdown: bool = False) -> str:
+    """The aliases as text (``markdown=True`` for the README table)."""
+    rows = sorted(TREE_ALIASES.items())
+    if markdown:
+        out = ["| tree branch | variable |", "|---|---|"]
+        out += [f"| `{b}` | `{v}` |" for b, v in rows]
+        return "\n".join(out) + "\n"
+    return "\n".join(f"{b:<20} {v}" for b, v in rows) + "\n"
 
 
 def variable_table(markdown: bool = False) -> str:
@@ -665,12 +782,17 @@ def main(argv=None) -> int:
     parser.add_argument("config", nargs="?", help="selection config file to validate")
     parser.add_argument("--variables", action="store_true", help="print the variable table")
     parser.add_argument("--markdown", action="store_true", help="with --variables, as a markdown table")
+    parser.add_argument("--aliases", action="store_true", help="print the tree branch -> variable table "
+                                                               "(with --markdown, as a markdown table)")
     args = parser.parse_args(argv)
     if args.variables:
         sys.stdout.write(variable_table(args.markdown))
         return 0
+    if args.aliases:
+        sys.stdout.write(alias_table(args.markdown))
+        return 0
     if not args.config:
-        parser.error("give a config file or --variables")
+        parser.error("give a config file, --variables or --aliases")
     try:
         config = load(args.config)
     except SelectionConfigError as err:
