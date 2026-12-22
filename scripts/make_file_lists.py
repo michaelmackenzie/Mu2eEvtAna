@@ -7,7 +7,8 @@ For each ntuple dataset (e.g. nts.mu2e.CeEndpointMix1BB-KL.Run1B-013.root) this
 then prints a datasets.C line to edit. For a partly produced dataset the counts cover only the ntuple files that
 exist, and the totals of the full parent dataset are printed alongside.
 
-Needs the metacat client and a metacat login (`muse setup ops`; `getToken`).
+Needs the metacat client and a metacat login (`muse setup ops`; `getToken`). Where /pnfs is not mounted (e.g. EAF), the
+disk/tape choice is checked over xrootd (xrdfs, same token).
 
 Usage:
   python3 Mu2eEvtAna/scripts/make_file_lists.py nts.mu2e.CeEndpointMix1BB-KL.Run1B-013.root [more datasets ...]
@@ -42,6 +43,29 @@ def pnfs_path(name, location):
     return f"{LOCATIONS[location]}/phy-{tier}/{tier}/{owner}/{desc}/{config}/{fmt}/{h[:2]}/{h[2:4]}/{name}"
 
 
+XROOTD_DOOR = "root://fndcadoor.fnal.gov"
+
+
+def pnfs_exists(path):
+    """Whether a /pnfs file exists: directly if /pnfs is mounted, else over xrootd (EAF and other hosts without /pnfs).
+
+    The xrootd check needs the same token as reading the files (`getToken`); a failure other than "no such file" is an
+    error, so a missing token is never read as "not on disk".
+    """
+    if os.path.isdir("/pnfs/mu2e"):
+        return os.path.exists(path)
+    url_path = path.replace("/pnfs/", "/pnfs/fnal.gov/usr/", 1)
+    try:
+        res = subprocess.run(["xrdfs", XROOTD_DOOR, "stat", url_path], capture_output=True, text=True, timeout=120)
+    except FileNotFoundError:
+        raise RuntimeError("/pnfs is not mounted here and xrdfs is not available: give --location disk|tape") from None
+    if res.returncode == 0:
+        return True
+    if "No such file" in res.stderr or "[3011]" in res.stderr:
+        return False
+    raise RuntimeError(f"xrdfs stat {url_path} failed ({res.stderr.strip()[:200]}); run getToken, or give --location disk|tape")
+
+
 def parent_dataset(file_name):
     """The mcs parent dataset of an ntuple file (without the .art extension)"""
     shown = run(["metacat", "file", "show", "-l", f"mu2e:{file_name}"])
@@ -71,13 +95,13 @@ def process(dataset, args):
     if not args.no_lists:
         location = args.location
         if location is None:  # use disk if the first file is there
-            location = "disk" if os.path.exists(pnfs_path(names[0], "disk")) else "tape"
+            location = "disk" if pnfs_exists(pnfs_path(names[0], "disk")) else "tape"
         out = os.path.join(args.out_dir, f"{dataset}.files")
         if os.path.exists(out) and not args.force:
             print(f"{dataset}: {out} exists, not overwritten (use --force)", file=sys.stderr)
         else:
             paths = [pnfs_path(n, location) for n in names]
-            if not os.path.exists(paths[0]):
+            if not pnfs_exists(paths[0]):
                 print(f"{dataset}: WARNING: {paths[0]} not found", file=sys.stderr)
             os.makedirs(args.out_dir, exist_ok=True)
             with open(out, "w") as f:
@@ -96,7 +120,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("datasets", nargs="+", help="ntuple dataset names (nts.<owner>.<desc>.<config>.root)")
     parser.add_argument("--out-dir", default=FILE_LIST_DIR, help="file list directory, created if missing (default: Mu2eEvtAna/file_lists)")
-    parser.add_argument("--location", choices=LOCATIONS, help="dCache location (default: disk if present, else tape)")
+    parser.add_argument("--location", choices=LOCATIONS, help="dCache location (default: disk if present, else tape; checked over xrootd where /pnfs is not mounted)")
     parser.add_argument("--force", action="store_true", help="overwrite existing file lists")
     parser.add_argument("--no-lists", action="store_true", help="only print the counts")
     args = parser.parse_args()
