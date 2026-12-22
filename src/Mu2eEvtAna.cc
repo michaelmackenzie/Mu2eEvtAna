@@ -830,7 +830,7 @@ namespace Mu2eEvtAna {
     Hist->fPSTDiff->Fill(Track->PSTBack()-Track->PFront(), Weight);
     Hist->fPExitDiff->Fill(Track->PFront()-Track->PBack(), Weight);
     Hist->fT0->Fill(Track->TFront(), Weight);
-    Hist->fT0Err->Fill(Track->TErrFront(), Weight);
+    Hist->fT0Err->Fill(Track->TErrMiddle(), Weight);
     Hist->fD0->Fill(Track->D0Front(), Weight);
     Hist->fDP->Fill(Track->MCDeltaPFront(), Weight);
     Hist->fChi2NDof->Fill(Track->Chi2Dof(), Weight);
