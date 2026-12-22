@@ -79,6 +79,7 @@ def process(dataset, args):
             paths = [pnfs_path(n, location) for n in names]
             if not os.path.exists(paths[0]):
                 print(f"{dataset}: WARNING: {paths[0]} not found", file=sys.stderr)
+            os.makedirs(args.out_dir, exist_ok=True)
             with open(out, "w") as f:
                 f.write("\n".join(paths) + "\n")
             print(f"{dataset}: wrote {out} ({location})")
@@ -94,7 +95,7 @@ def process(dataset, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("datasets", nargs="+", help="ntuple dataset names (nts.<owner>.<desc>.<config>.root)")
-    parser.add_argument("--out-dir", default=FILE_LIST_DIR, help="file list directory (default: Mu2eEvtAna/file_lists)")
+    parser.add_argument("--out-dir", default=FILE_LIST_DIR, help="file list directory, created if missing (default: Mu2eEvtAna/file_lists)")
     parser.add_argument("--location", choices=LOCATIONS, help="dCache location (default: disk if present, else tape)")
     parser.add_argument("--force", action="store_true", help="overwrite existing file lists")
     parser.add_argument("--no-lists", action="store_true", help="only print the counts")
