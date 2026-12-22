@@ -200,7 +200,7 @@ Names are `trk.*` (the candidate track), `crv.*`, `evt.*` (the event, the sample
 | `trk.tsda_inter` |  | 1 if the track intersects the TSDA, else 0 |
 | `trk.upstream_veto` |  | 1 if an upstream track makes this a reflection candidate (dt in [40,110] ns), else 0 |
 | `trk.multi_trk` |  | 1 if another downstream electron-like track is within 150 ns, else 0 |
-| `trk.crv_best_dt` | ns | track t0 minus the time of the best-matched CRV cluster (1e6 if none) |
+| `trk.crv_best_dt` | ns | track t0 minus the time of the best-matched CRV cluster (-10000 if none) |
 | `trk.upstream_dt` | ns | track t0 minus the t0 of the nearest other good upstream track more than 25 ns earlier (-10000 if none) |
 | `trk.multitrk_dt` | ns | track t0 minus the t0 of the nearest other good downstream track of the same hypothesis (-10000 if none) |
 | `trk.crv_raw_dt` | ns | track t0 minus the time of the CRV cluster nearest in time (-10000 if no CRV cluster) |

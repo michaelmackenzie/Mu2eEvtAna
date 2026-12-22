@@ -86,7 +86,7 @@ VARIABLES = [
                                 "(dt in [40,110] ns), else 0"),
     _v("trk.multi_trk", "", "1 if another downstream electron-like track is within 150 ns, else 0"),
     _v("trk.crv_best_dt", "ns", "track t0 minus the time of the best-matched CRV cluster "
-                                "(1e6 if none)"),
+                                "(-10000 if none)"),
     _v("trk.upstream_dt", "ns", "track t0 minus the t0 of the nearest other good upstream track more than 25 ns earlier "
                                 "(-10000 if none)"),
     _v("trk.multitrk_dt", "ns", "track t0 minus the t0 of the nearest other good downstream track of the same hypothesis "
