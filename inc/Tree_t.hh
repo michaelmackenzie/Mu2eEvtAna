@@ -91,6 +91,11 @@ namespace Mu2eEvtAna {
     float trk_crv_y;
     float trk_crv_z;
     int   trk_crv_sector;
+    // Every partner time difference within the storage window (PartnerDts.hh), one entry per partner
+    std::vector<float> trk_upstream_dts;  // other good upstream tracks (pz < 0)
+    std::vector<float> trk_multitrk_dts;  // other good downstream tracks of the same hypothesis
+    std::vector<float> trk_crv_raw_dts;   // CRV clusters, raw time
+    std::vector<float> trk_crv_dts;       // CRV clusters, time propagated to the calorimeter front or stopping target
     float trk_crv_prior_dt; // smallest positive raw track - CRV cluster time (latest cluster before the track), -10000 if none
 
     // CRV information
@@ -194,6 +199,7 @@ namespace Mu2eEvtAna {
       trk_mc_pdg = 0.f;
       trk_id = 0;
       trk_upstream_refl = 0;
+      trk_upstream_dts.clear(); trk_multitrk_dts.clear(); trk_crv_raw_dts.clear(); trk_crv_dts.clear();
       trk_crv_prior_dt = -10000.f;
       trig.fill(0);
 

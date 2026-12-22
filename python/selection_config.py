@@ -96,8 +96,14 @@ VARIABLES = [
                                  "(-10000 if none)"),
     _v("trk.crv_dt", "ns", "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, "
                            "nearest in time (-10000 if no CRV cluster)"),
-    _v("crv.dt", "ns", "track t0 minus the time of each CRV coincidence cluster in the event "
+    _v("crv.dt", "ns", "track t0 minus the time of each CRV coincidence cluster within 1000 ns "
                        "(one value per cluster)", multi=True),
+    _v("trk.upstream_dts", "ns", "track t0 minus the t0 of each other good upstream track within 1000 ns "
+                                 "(one value per track)", multi=True),
+    _v("trk.multitrk_dts", "ns", "track t0 minus the t0 of each other good downstream track of the same hypothesis "
+                                 "within 1000 ns (one value per track)", multi=True),
+    _v("crv.prop_dt", "ns", "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, "
+                            "for each cluster within 1000 ns", multi=True),
     # event
     _v("evt.apr", "", "1 if the APR trigger fired, else 0"),
     _v("evt.cpr", "", "1 if the CPR trigger fired, else 0"),
@@ -141,6 +147,7 @@ TREE_BRANCHES = [
     "trk_mc_dp", "trk_mc_pdg", "trk_id", "trk_multitrk_dt", "trk_upstream_dt", "trk_upstream_refl",
     "trk_crv_dt", "trk_crv_raw_dt", "trk_crv_cal_dt", "trk_crv_st_dt", "trk_crv_x", "trk_crv_y", "trk_crv_z",
     "trk_crv_sector", "trk_crv_prior_dt",
+    "trk_upstream_dts", "trk_multitrk_dts", "trk_crv_raw_dts", "trk_crv_dts",
 ]
 TREE_TRIGGER_PATHS = [
     "apr_TrkDe_75m70p", "apr_TrkDe_75m70p_D0200", "apr_TrkDe_75", "apr_TrkDe_75_D0200",
@@ -186,6 +193,10 @@ TREE_ALIASES = {
     "trk_crv_raw_dt": "trk.crv_raw_dt",
     "trk_crv_prior_dt": "trk.crv_prior_dt",
     "trk_crv_dt": "trk.crv_dt",
+    "trk_upstream_dts": "trk.upstream_dts",
+    "trk_multitrk_dts": "trk.multitrk_dts",
+    "trk_crv_raw_dts": "crv.dt",
+    "trk_crv_dts": "crv.prop_dt",
 }
 
 #: branches that are related to a variable but not equal to it, and how
@@ -195,10 +206,10 @@ TREE_RELATED = {
     "trk_upstream_refl": "trk.upstream_veto is 1 exactly when trk_upstream_refl > 0 (all upstream tracks with a time "
                          "difference in [40, 110] ns, not only the nearest one)",
     "trk_upstream_dt": "trk.upstream_veto looks at every upstream partner in [40, 110] ns; the nearest partner "
-                       "(trk.upstream_dt) can lie outside that window while another partner is inside",
-    "trk_crv_dt": "crv.dt has one value per CRV cluster and no propagation; trk.crv_dt is the nearest-in-time "
-                  "propagated value (trk.crv_raw_dt the unpropagated one)",
-    "trk_crv_raw_dt": "crv.dt (every cluster) needs \"quant\"; its nearest value in time is trk.crv_raw_dt",
+                       "(trk.upstream_dt) can lie outside that window while another partner is inside: "
+                       "use trk_upstream_dts (trk.upstream_dts, quant none) for a veto window",
+    "trk_crv_dt": "the nearest-in-time propagated value; every cluster is trk_crv_dts (crv.prop_dt, needs \"quant\")",
+    "trk_crv_raw_dt": "the nearest value in time of trk_crv_raw_dts (crv.dt, needs \"quant\") ",
     "trig_apr_TrkDe_80m70p": "evt.apr is the APR trigger decision, not one path",
 }
 

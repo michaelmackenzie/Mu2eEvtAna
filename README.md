@@ -206,7 +206,10 @@ Names are `trk.*` (the candidate track), `crv.*`, `evt.*` (the event, the sample
 | `trk.crv_raw_dt` | ns | track t0 minus the time of the CRV cluster nearest in time (-10000 if no CRV cluster) |
 | `trk.crv_prior_dt` | ns | track t0 minus the time of the latest CRV cluster before the track, > 0 (-10000 if none) |
 | `trk.crv_dt` | ns | track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, nearest in time (-10000 if no CRV cluster) |
-| `crv.dt` | ns | track t0 minus the time of each CRV coincidence cluster in the event (one value per cluster) (several values: needs `quant`) |
+| `crv.dt` | ns | track t0 minus the time of each CRV coincidence cluster within 1000 ns (one value per cluster) (several values: needs `quant`) |
+| `crv.prop_dt` | ns | track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, for each cluster within 1000 ns (several values: needs `quant`) |
+| `trk.upstream_dts` | ns | track t0 minus the t0 of each other good upstream track within 1000 ns (one value per track) (several values: needs `quant`) |
+| `trk.multitrk_dts` | ns | track t0 minus the t0 of each other good downstream track of the same hypothesis within 1000 ns (one value per track) (several values: needs `quant`) |
 | `evt.apr` |  | 1 if the APR trigger fired, else 0 |
 | `evt.cpr` |  | 1 if the CPR trigger fired, else 0 |
 | `evt.trigger` |  | 1 if the APR or CPR trigger fired, else 0 |
@@ -244,14 +247,17 @@ both directions. A cut on an aliased branch and the same cut on its variable sel
 | `trk_cos` | `trk.cos_theta` |
 | `trk_cosmicid` | `trk.cosmic_id` |
 | `trk_crv_dt` | `trk.crv_dt` |
+| `trk_crv_dts` | `crv.prop_dt` |
 | `trk_crv_prior_dt` | `trk.crv_prior_dt` |
 | `trk_crv_raw_dt` | `trk.crv_raw_dt` |
+| `trk_crv_raw_dts` | `crv.dt` |
 | `trk_d0` | `trk.d0` |
 | `trk_ep` | `trk.ep` |
 | `trk_fitcon` | `trk.fitcon` |
 | `trk_mc_dp` | `mc.delta_p` |
 | `trk_mc_pdg` | `mc.pdg` |
 | `trk_multitrk_dt` | `trk.multitrk_dt` |
+| `trk_multitrk_dts` | `trk.multitrk_dts` |
 | `trk_nactive` | `trk.nactive` |
 | `trk_ntsda` | `trk.tsda_inter` |
 | `trk_opa` | `trk.opa_inter` |
@@ -266,11 +272,12 @@ both directions. A cut on an aliased branch and the same cut on its variable sel
 | `trk_trkonlypid` | `trk.trkpid` |
 | `trk_tzslope` | `trk.tz_slope` |
 | `trk_upstream_dt` | `trk.upstream_dt` |
+| `trk_upstream_dts` | `trk.upstream_dts` |
 
 Branches without a variable (for example `weight`, `trk_crv_x`, `trk_tsda_*`, `trig_*`) are listed by `unmapped_branches()`.
 Related but not equal: `trk_nst_down` + `trk_nst_up` is `trk.n_st_inter`; `trk_upstream_refl` > 0 is `trk.upstream_veto`
 (all upstream partners in [40, 110] ns, where `trk.upstream_dt` is only the nearest); `crv.dt` has one value per CRV
-cluster, while `trk_crv_raw_dt` is its nearest value in time; `evt.apr` is the APR trigger decision, not one `trig_` path.
+cluster, as `trk_crv_raw_dts` (`trk_crv_raw_dt` is its nearest value in time); `evt.apr` is the APR trigger decision, not one `trig_` path.
 
 ### Veto windows as cuts
 
@@ -279,6 +286,17 @@ cluster, while `trk_crv_raw_dt` is its nearest value in time; `evt.apr` is the A
 cluster), so a window is an ordinary cut, e.g. `{"var": "trk.upstream_dt", "outside": [40, 110]}`, and no partner passes.
 `trk.upstream_dt` and `trk.multitrk_dt` are set for downstream electron candidates. A window on the nearest upstream
 track differs from `trk.upstream_veto` when a track outside the window is nearer than one inside it.
+
+To apply a window to *every* partner, use the multi-valued variables `trk.upstream_dts`, `trk.multitrk_dts`, `crv.dt`
+(raw cluster time) and `crv.prop_dt` with `"quant": "none"`. They hold one value per partner within 1000 ns, and the
+sparse tree stores exactly the same values as variable-length branches `trk_upstream_dts`, `trk_multitrk_dts`,
+`trk_crv_raw_dts` and `trk_crv_dts` (`std::vector<float>`; `PartnerDts.hh`). A window inside 1000 ns applied to the branch
+(for example no entry in [40, 110]) therefore selects the same candidates as the same window on the variable, and
+`{"var": "trk.upstream_dts", "quant": "none", "min": 40, "le": 110}` reproduces `trk.upstream_veto`
+(`"abs": true, "le": 150` on `trk.multitrk_dts` reproduces `trk.multi_trk`). Upstream partners include any time
+difference (the nearest-partner scalar only those more than 25 ns earlier). In RDataFrame the veto is
+`Sum(trk_upstream_dts >= 40 && trk_upstream_dts <= 110) == 0`; in uproot/awkward
+`~ak.any((dts >= 40) & (dts <= 110), axis=1)`.
 
 ### Output
 

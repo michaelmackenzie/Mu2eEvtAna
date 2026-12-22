@@ -5,6 +5,7 @@
 #include "Mu2eEvtAna/inc/SelectionConfig.hh"
 #include "Mu2eEvtAna/inc/ConvAna.hh"
 #include "Mu2eEvtAna/inc/Track_t.hh"
+#include "Mu2eEvtAna/inc/PartnerDts.hh"
 
 #include <cmath>
 
@@ -63,6 +64,12 @@ namespace Mu2eEvtAna {
       }
       return d;
     }
+    // Every partner within the storage window (PartnerDts.hh), as in the array branches of the sparse tree
+    template<typename F> void Partners(const Ctx& c, Vec& out, F fill) {
+      std::vector<float> v;
+      fill(v);
+      for(float x : v) out.push_back(x);
+    }
     bool MultiTrack(const Ctx& c) {
       const auto* ana = c.ana;
       for(int i = 0; i < ana->evt_.ntracks_; ++i) {
@@ -119,10 +126,16 @@ namespace Mu2eEvtAna {
       Scalar("trk.crv_raw_dt" , "ns"   , "track t0 minus the time of the CRV cluster nearest in time (-10000 if no CRV cluster)", [](const Ctx& c) { return CRVTimeDiffs(c).raw; }),
       Scalar("trk.crv_prior_dt", "ns"  , "track t0 minus the time of the latest CRV cluster before the track, > 0 (-10000 if none)", [](const Ctx& c) { return CRVTimeDiffs(c).prior; }),
       Scalar("trk.crv_dt"     , "ns"   , "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, nearest in time (-10000 if no CRV cluster)", [](const Ctx& c) { return CRVTimeDiffs(c).propagated; }),
-      Multi ("crv.dt"         , "ns"   , "track t0 minus the time of each CRV coincidence cluster in the event (one value per cluster)",
-             [](const Ctx& c, Vec& out) {
-               for(int i = 0; i < c.ana->evt_.ncrv_clusters_; ++i) out.push_back(c.trk->TFront() - c.ana->crv_clusters_[i].Time());
-             }),
+      Multi ("crv.dt"         , "ns"   , "track t0 minus the time of each CRV coincidence cluster within 1000 ns (one value per cluster)",
+             [](const Ctx& c, Vec& out) { Partners(c, out, [&](std::vector<float>& v) { PartnerDts::CRVRaw(c.trk, c.ana->crv_clusters_, c.ana->evt_.ncrv_clusters_, v); }); }),
+
+      // Every partner within the storage window: a window is a cut such as {"var": "trk.upstream_dts", "quant": "none", "min": 40, "max": 110}
+      Multi ("trk.upstream_dts", "ns"  , "track t0 minus the t0 of each other good upstream track within 1000 ns (one value per track)",
+             [](const Ctx& c, Vec& out) { Partners(c, out, [&](std::vector<float>& v) { PartnerDts::Upstream(c.trk, c.ana->tracks_, c.ana->evt_.ntracks_, v); }); }),
+      Multi ("trk.multitrk_dts", "ns"  , "track t0 minus the t0 of each other good downstream track of the same hypothesis within 1000 ns (one value per track)",
+             [](const Ctx& c, Vec& out) { Partners(c, out, [&](std::vector<float>& v) { PartnerDts::MultiTrack(c.trk, c.ana->tracks_, c.ana->evt_.ntracks_, v); }); }),
+      Multi ("crv.prop_dt"     , "ns"  , "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, for each cluster within 1000 ns",
+             [](const Ctx& c, Vec& out) { Partners(c, out, [&](std::vector<float>& v) { PartnerDts::CRVPropagated(c.trk, c.ana->crv_clusters_, c.ana->evt_.ncrv_clusters_, v); }); }),
 
       // Event
       Scalar("evt.apr"        , ""     , "1 if the APR trigger fired, else 0"               , [](const Ctx& c) { return c.ana->evt_.passed_apr_ ? 1. : 0.; }),

@@ -322,13 +322,14 @@ class TestTreeAliases(unittest.TestCase):
 
     def test_aliases_are_one_to_one_and_scalar(self):
         self.assertEqual(len(set(sc.TREE_ALIASES.values())), len(sc.TREE_ALIASES))
-        self.assertFalse([v for v in sc.TREE_ALIASES.values() if sc.find_variable(v).multi])
+        # a multi-valued variable is only ever the alias of an array branch (name ending in "s")
+        self.assertFalse([b for b, v in sc.TREE_ALIASES.items() if sc.find_variable(v).multi != b.endswith("_dts")])
 
     def test_lookup_both_ways(self):
         self.assertEqual(sc.variable_for_branch("trk_p"), "trk.p")
         self.assertEqual(sc.branch_for_variable("trk.p"), "trk_p")
         self.assertIsNone(sc.variable_for_branch("trk_crv_x"))
-        self.assertIsNone(sc.branch_for_variable("crv.dt"))
+        self.assertEqual(sc.branch_for_variable("crv.dt"), "trk_crv_raw_dts")
         for br, var in sc.TREE_ALIASES.items():
             self.assertEqual(sc.branch_for_variable(var), br)
 

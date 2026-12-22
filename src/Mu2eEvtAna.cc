@@ -1,5 +1,6 @@
 #include <cmath>
 #include "Mu2eEvtAna/inc/Mu2eEvtAna.hh"
+#include "Mu2eEvtAna/inc/PartnerDts.hh"
 
 #include "TEnv.h"
 #include "TEntryList.h"
@@ -684,6 +685,10 @@ namespace Mu2eEvtAna {
     Tree->tree->Branch("trk_crv_z"              , &Tree->trk_crv_z               );
     Tree->tree->Branch("trk_crv_sector"         , &Tree->trk_crv_sector          );
     Tree->tree->Branch("trk_crv_prior_dt"       , &Tree->trk_crv_prior_dt        );
+    Tree->tree->Branch("trk_upstream_dts"       , &Tree->trk_upstream_dts        );
+    Tree->tree->Branch("trk_multitrk_dts"       , &Tree->trk_multitrk_dts        );
+    Tree->tree->Branch("trk_crv_raw_dts"        , &Tree->trk_crv_raw_dts         );
+    Tree->tree->Branch("trk_crv_dts"            , &Tree->trk_crv_dts             );
     for(int i = 0; i < Tree_t::kNTrigPaths; ++i)
       Tree->tree->Branch((std::string("trig_") + Tree_t::kTrigPaths[i]).c_str(), &Tree->trig[i]);
   }
@@ -1240,6 +1245,10 @@ namespace Mu2eEvtAna {
       Tree->trk_multitrk_dt = Track->min_multitrk_dt_;
       Tree->trk_upstream_dt = Track->min_upstream_dt_;
       Tree->trk_upstream_refl = n_upstream_refl;
+      PartnerDts::Upstream(Track, tracks_, evt_.ntracks_, Tree->trk_upstream_dts);
+      PartnerDts::MultiTrack(Track, tracks_, evt_.ntracks_, Tree->trk_multitrk_dts);
+      PartnerDts::CRVRaw(Track, crv_clusters_, evt_.ncrv_clusters_, Tree->trk_crv_raw_dts);
+      PartnerDts::CRVPropagated(Track, crv_clusters_, evt_.ncrv_clusters_, Tree->trk_crv_dts);
     }
 
     Tree->tree->Fill();
