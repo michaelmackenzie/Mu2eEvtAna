@@ -76,6 +76,8 @@ VARIABLES = [
     _v("trk.alt_trkpid", "", "locally evaluated tracker-only PID MVA"),
     _v("trk.cosmic_id", "", "locally evaluated cosmic-ID MVA"),
     _v("trk.cluster_e", "MeV", "energy of the associated calorimeter cluster (0 if none)"),
+    _v("trk.cluster_dt", "ns", "time of the associated calorimeter cluster minus the track time at the calorimeter "
+                               "(-1e6 if no cluster)"),
     _v("trk.ep", "", "calorimeter cluster energy / track momentum"),
     _v("trk.tz_slope", "", "slope of the track time vs z"),
     _v("trk.st_boundary", "", "1 if the track crosses the stopping target boundary, else 0"),
@@ -182,6 +184,7 @@ TREE_ALIASES = {
     "trk_cosmicid": "trk.cosmic_id",
     "trk_cluster": "trk.cluster_e",
     "trk_ep": "trk.ep",
+    "trk_dt": "trk.cluster_dt",
     "trk_tzslope": "trk.tz_slope",
     "trk_stboundary": "trk.st_boundary",
     "trk_opa": "trk.opa_inter",

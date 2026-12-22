@@ -192,6 +192,7 @@ Names are `trk.*` (the candidate track), `crv.*`, `evt.*` (the event, the sample
 | `trk.alt_trkpid` |  | locally evaluated tracker-only PID MVA |
 | `trk.cosmic_id` |  | locally evaluated cosmic-ID MVA |
 | `trk.cluster_e` | MeV | energy of the associated calorimeter cluster (0 if none) |
+| `trk.cluster_dt` | ns | time of the associated calorimeter cluster minus the track time at the calorimeter (-1e6 if no cluster; cut it together with `trk.cluster_e`) |
 | `trk.ep` |  | calorimeter cluster energy / track momentum |
 | `trk.tz_slope` |  | slope of the track time vs z |
 | `trk.st_boundary` |  | 1 if the track crosses the stopping target boundary, else 0 |
@@ -253,6 +254,7 @@ both directions. A cut on an aliased branch and the same cut on its variable sel
 | `trk_crv_raw_dts` | `crv.dt` |
 | `trk_d0` | `trk.d0` |
 | `trk_ep` | `trk.ep` |
+| `trk_dt` | `trk.cluster_dt` |
 | `trk_fitcon` | `trk.fitcon` |
 | `trk_mc_dp` | `mc.delta_p` |
 | `trk_mc_pdg` | `mc.pdg` |

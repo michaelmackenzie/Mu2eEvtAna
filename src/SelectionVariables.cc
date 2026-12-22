@@ -108,6 +108,7 @@ namespace Mu2eEvtAna {
       Scalar("trk.alt_trkpid" , ""     , "locally evaluated tracker-only PID MVA"           , [](const Ctx& c) { return c.trk->AltTrkPID(); }),
       Scalar("trk.cosmic_id"  , ""     , "locally evaluated cosmic-ID MVA"                  , [](const Ctx& c) { return c.trk->CosmicID(); }),
       Scalar("trk.cluster_e"  , "MeV"  , "energy of the associated calorimeter cluster (0 if none)", [](const Ctx& c) { return c.trk->ECluster(); }),
+      Scalar("trk.cluster_dt" , "ns"   , "time of the associated calorimeter cluster minus the track time at the calorimeter (-1e6 if no cluster)", [](const Ctx& c) { return c.trk->Dt(); }),
       Scalar("trk.ep"         , ""     , "calorimeter cluster energy / track momentum"      , [](const Ctx& c) { return c.trk->EPFront(); }),
       Scalar("trk.tz_slope"   , ""     , "slope of the track time vs z"                     , [](const Ctx& c) { return c.trk->TZSlope(); }),
       Scalar("trk.st_boundary", ""     , "1 if the track crosses the stopping target boundary, else 0", [](const Ctx& c) { return c.trk->STBoundary() ? 1. : 0.; }),
