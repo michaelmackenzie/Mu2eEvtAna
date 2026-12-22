@@ -97,7 +97,7 @@ Every tool returns a JSON object (MCP `structuredContent`, also as text). A tool
 |---|---|
 | `environment(check_root?)` | configured muse source (`work_area`, `musing`, `inherited`, `none`), problems, package root and `git describe`, core budget and state dir; `check_root` also runs `root.exe --version` in the job environment |
 | `list_analyzers()` | `mu2e_ana`, `cnv_ana`, `rmc_ana`, `run1b_ana` and which take a JSON selection file (only `cnv_ana`) |
-| `list_selection_variables(filter?)` | the variables of JSON cuts: name, units, meaning, `multi` (needs `quant`), `python` |
+| `list_selection_variables(filter?)` | the variables of JSON cuts: name, units, meaning, `multi` (needs `quant`) |
 | `validate_selections(selections)` | schema check of a selection file path or an inline object (no ROOT). Valid: `{valid: true, sets: [...]}`. Invalid: a normal result with `valid: false`, `message` and `problems: [{path, message}]` naming the key path |
 | `make_file_list(dataset, out_file, max_files?, overwrite?)` | writes an ntuple file list for `nts.<owner>.<desc>.<config>.root` and reports N(events), N(gen) of the parent files; runs `make_file_lists.py` after `muse setup ops`; needs a metacat login (`getToken`), and says so when authentication fails. The counts always cover the whole dataset, also with `max_files` |
 | `inspect_histograms(file, reference?, list_histograms?)` | runs `python/evtana_mcp/helpers/inspect_file.C` in the muse environment: sets (`Ana/Hist/<type>_<id>`), entries and integral of a reference histogram per set (default: the first `trk` histogram), the configured-set index (`Ana/sets`: names, parents, derivation), and the `Norm` rows with their flags exactly as stored |

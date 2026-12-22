@@ -1,4 +1,4 @@
-"""Tests of the python selection-config parser. No ROOT files or pyevtana needed.
+"""Tests of the python selection-config parser. No ROOT files needed.
 
     python3 -m unittest discover -s Mu2eEvtAna/python/tests
 """
@@ -278,32 +278,8 @@ class TestVariableTable(unittest.TestCase):
         multi = re.findall(r'Multi\s*\(\s*"([^"]+)"', _read(path))
         self.assertEqual([v.name for v in sc.VARIABLES if v.multi], multi)
 
-    def test_python_accessors_cover_the_flagged_variables(self):
-        try:
-            import selections
-        except ImportError:
-            self.skipTest("pyevtana not available")
-        self.assertEqual({v.name for v in sc.VARIABLES if v.python}, set(selections.PY_VARIABLES))
 
-    def test_unsupported_variable_is_reported_when_building(self):
-        try:
-            import selections
-        except ImportError:
-            self.skipTest("pyevtana not available")
-        d = good(); d["cuts"]["electron"] = {"var": "mc.p", "gt": 1}
-        cfg = loads(d)                          # valid: the C++ side reads it
-        with self.assertRaises(sc.UnsupportedVariableError) as ctx:
-            selections.build_selection_sets(cfg)
-        self.assertIn("not supported in python", str(ctx.exception))
-        self.assertIn("mc.p", str(ctx.exception))
 
-    def test_reserved_id_collision(self):
-        try:
-            import selections
-        except ImportError:
-            self.skipTest("pyevtana not available")
-        with self.assertRaises(sc.SelectionConfigError):
-            selections.build_selection_sets(loads(good()), reserved={100})
 
 
 class TestCppFixtures(unittest.TestCase):
@@ -378,31 +354,6 @@ class TestVetoWindowVariables(TestEvaluate):
         self.assertFalse(self.evaluate(cut, trk_upstream_dt=40.0))
         self.assertTrue(self.evaluate(cut, trk_upstream_dt=110.0))      # upper edge open, as the "outside" predicate
 
-    def test_python_accessors(self):
-        try:
-            import selections as sel
-        except ImportError:
-            self.skipTest("pyevtana not available")
-
-        class T:
-            def __init__(self, index, t0, pz, pdg=11):
-                self.index, self.t0, self.front_pz, self.pdg, self.is_good = index, t0, [pz], pdg, True
-
-        class E:
-            tracks = [T(0, 1000.0, 50.0), T(1, 930.0, -50.0), T(2, 975.0, -50.0), T(3, 900.0, 40.0), T(4, 990.0, -5.0)]
-            crv_times = [980.0, 1030.0, 400.0]
-
-        t, e = E.tracks[0], E
-        acc = sel.PY_VARIABLES
-        # upstream partners more than 25 ns earlier: 930 (dt 70); 975 is only 25 ns earlier; 990 is too close
-        self.assertEqual(acc["trk.upstream_dt"](t, e), 70.0)
-        self.assertEqual(acc["trk.upstream_dt"](E.tracks[3], e), -10000.0)
-        self.assertEqual(acc["trk.multitrk_dt"](t, e), 100.0)           # the other downstream electron at 900
-        self.assertEqual(acc["trk.crv_raw_dt"](t, e), 20.0)             # |20| < |-30| < |600|
-        self.assertEqual(acc["trk.crv_prior_dt"](t, e), 20.0)           # latest cluster before the track
-        e2 = type("E2", (), {"tracks": E.tracks, "crv_times": []})
-        self.assertEqual(acc["trk.crv_raw_dt"](t, e2), -10000.0)
-        self.assertEqual(acc["trk.crv_prior_dt"](t, e2), -10000.0)
 
 
 if __name__ == "__main__":

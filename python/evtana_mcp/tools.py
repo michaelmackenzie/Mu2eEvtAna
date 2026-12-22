@@ -28,7 +28,7 @@ _SC = None
 
 
 def selection_module():
-    """python/selection_config.py of this package, loaded by path (needs neither ROOT nor pyevtana)."""
+    """python/selection_config.py of this package, loaded by path (needs no ROOT)."""
     global _SC
     if _SC is None:
         path = os.path.join(PACKAGE_ROOT, "python", "selection_config.py")
@@ -124,11 +124,10 @@ class Context:
     def list_selection_variables(self, filter=None):
         sc = selection_module()
         needle = (filter or "").lower()
-        rows = [{"name": v.name, "units": v.units, "description": v.description, "multi": v.multi, "python": v.python}
+        rows = [{"name": v.name, "units": v.units, "description": v.description, "multi": v.multi}
                 for v in sc.VARIABLES if not needle or needle in v.name.lower() or needle in v.description.lower()]
         return {"status": "ok", "n_variables": len(rows), "variables": rows,
-                "note": "multi: several values per candidate, the cut needs quant any/all/none; python=false: valid "
-                        "for the C++ analyzers only"}
+                "note": "multi: several values per candidate, the cut needs quant any/all/none"}
 
     def validate_selections(self, selections):
         sc = selection_module()

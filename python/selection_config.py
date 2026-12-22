@@ -2,20 +2,19 @@
 
 The python counterpart of ``src/SelectionConfig.cc``: it reads the same files and rejects the
 same malformed ones (unknown keys, variables or cuts, duplicate ids or names, bad regions,
-...). It has no ROOT or pyevtana dependency, so configs can be checked anywhere.
+...). It has no ROOT dependency, so configs can be checked anywhere.
 
 The result is a :class:`SelectionConfig` holding :class:`SetDef` objects (sets and, flattened
 after their parent, regions). A cut is an :class:`Expr` tree; evaluating one needs the
-values of its variables, which :meth:`Expr.evaluate` asks a caller-supplied function for --
-``selections.py`` supplies it from pyevtana tracks.
+values of its variables, which :meth:`Expr.evaluate` asks a caller-supplied function for.
 
-:data:`VARIABLES` is the one place the variable names are listed. Each row says whether the
-python side can evaluate the variable; ``python selection_config.py --variables`` prints the
-table, and the README table is generated from it.
+:data:`VARIABLES` is the one place the variable names are listed (a test keeps it in step
+with the C++ registry); ``python selection_config.py --variables`` prints the table, and the
+README table is generated from it. :data:`TREE_ALIASES` maps per-event tree branches to
+variables.
 
 Differences from the C++ loader: error messages carry no ``(line N)`` suffix for semantic
-errors (syntax errors do report the line), and a variable that is valid but has no python
-accessor is reported by :func:`selections.build_selection_sets`, not by the parser.
+errors (syntax errors do report the line).
 """
 
 from __future__ import annotations
@@ -36,10 +35,6 @@ class SelectionConfigError(ValueError):
     """The selection config is malformed. The message names where and why."""
 
 
-class UnsupportedVariableError(SelectionConfigError):
-    """A valid variable that the python side cannot evaluate."""
-
-
 # --------------------------------------------------------------------------------------
 # the variable table
 # --------------------------------------------------------------------------------------
@@ -51,11 +46,10 @@ class Variable:
     units: str
     description: str
     multi: bool = False       # several values per candidate (needs "quant")
-    python: bool = True       # has an accessor in selections.py
 
 
-def _v(name, units, desc, multi=False, python=True):
-    return Variable(name, units, desc, multi, python)
+def _v(name, units, desc, multi=False):
+    return Variable(name, units, desc, multi)
 
 
 #: every variable the C++ registry (``src/SelectionVariables.cc``) defines, in the same order
@@ -75,15 +69,15 @@ VARIABLES = [
     _v("trk.nactive", "", "number of active hits in the fit"),
     _v("trk.fitcon", "", "fit consistency (chi^2 probability)"),
     _v("trk.trkqual", "", "official track quality (EventNtuple)"),
-    _v("trk.alt_trkqual", "", "locally evaluated track quality MVA", python=False),
+    _v("trk.alt_trkqual", "", "locally evaluated track quality MVA"),
     _v("trk.pid", "", "official track + calorimeter PID score"),
-    _v("trk.alt_pid", "", "locally evaluated track + calorimeter PID MVA", python=False),
-    _v("trk.trkpid", "", "official tracker-only PID score", python=False),
-    _v("trk.alt_trkpid", "", "locally evaluated tracker-only PID MVA", python=False),
-    _v("trk.cosmic_id", "", "locally evaluated cosmic-ID MVA", python=False),
+    _v("trk.alt_pid", "", "locally evaluated track + calorimeter PID MVA"),
+    _v("trk.trkpid", "", "official tracker-only PID score"),
+    _v("trk.alt_trkpid", "", "locally evaluated tracker-only PID MVA"),
+    _v("trk.cosmic_id", "", "locally evaluated cosmic-ID MVA"),
     _v("trk.cluster_e", "MeV", "energy of the associated calorimeter cluster (0 if none)"),
     _v("trk.ep", "", "calorimeter cluster energy / track momentum"),
-    _v("trk.tz_slope", "", "slope of the track time vs z", python=False),
+    _v("trk.tz_slope", "", "slope of the track time vs z"),
     _v("trk.st_boundary", "", "1 if the track crosses the stopping target boundary, else 0"),
     _v("trk.n_st_inter", "", "number of stopping-target foil intersections"),
     _v("trk.opa_inter", "", "1 if the track intersects the OPA, else 0"),
@@ -92,7 +86,7 @@ VARIABLES = [
                                 "(dt in [40,110] ns), else 0"),
     _v("trk.multi_trk", "", "1 if another downstream electron-like track is within 150 ns, else 0"),
     _v("trk.crv_best_dt", "ns", "track t0 minus the time of the best-matched CRV cluster "
-                                "(1e6 if none)", python=False),
+                                "(1e6 if none)"),
     _v("trk.upstream_dt", "ns", "track t0 minus the t0 of the nearest other good upstream track more than 25 ns earlier "
                                 "(-10000 if none)"),
     _v("trk.multitrk_dt", "ns", "track t0 minus the t0 of the nearest other good downstream track of the same hypothesis "
@@ -101,28 +95,26 @@ VARIABLES = [
     _v("trk.crv_prior_dt", "ns", "track t0 minus the time of the latest CRV cluster before the track, > 0 "
                                  "(-10000 if none)"),
     _v("trk.crv_dt", "ns", "track t0 minus the CRV cluster time propagated to the calorimeter front or stopping target, "
-                           "nearest in time (-10000 if no CRV cluster)", python=False),
+                           "nearest in time (-10000 if no CRV cluster)"),
     _v("crv.dt", "ns", "track t0 minus the time of each CRV coincidence cluster in the event "
                        "(one value per cluster)", multi=True),
     # event
     _v("evt.apr", "", "1 if the APR trigger fired, else 0"),
     _v("evt.cpr", "", "1 if the CPR trigger fired, else 0"),
     _v("evt.trigger", "", "1 if the APR or CPR trigger fired, else 0"),
-    _v("evt.is_offspill", "", "1 for an off-spill sample (no upper t0 edge applies), else 0 "
-                              "(a driver option in python)"),
-    _v("evt.is_dio_like", "", "1 for DIO, flat e- and mock-data ensemble samples, else 0 "
-                              "(a driver option in python)"),
+    _v("evt.is_offspill", "", "1 for an off-spill sample (no upper t0 edge applies), else 0"),
+    _v("evt.is_dio_like", "", "1 for DIO, flat e- and mock-data ensemble samples, else 0"),
     _v("evt.ntracks", "", "number of tracks in the event"),
-    _v("evt.ngood_tracks", "", "number of well-fit tracks", python=False),
-    _v("evt.nde_tracks", "", "number of downstream electron tracks", python=False),
+    _v("evt.ngood_tracks", "", "number of well-fit tracks"),
+    _v("evt.nde_tracks", "", "number of downstream electron tracks"),
     _v("evt.ncalo_clusters", "", "number of calorimeter clusters"),
     _v("evt.ncrv_clusters", "", "number of CRV coincidence clusters"),
-    _v("evt.inst_lumi", "", "instantaneous luminosity (POT per pulse)", python=False),
+    _v("evt.inst_lumi", "", "instantaneous luminosity (POT per pulse)"),
     # simulation truth
-    _v("mc.pdg", "", "PDG ID of the main MC particle of the track", python=False),
-    _v("mc.p", "MeV/c", "true momentum at the tracker front", python=False),
-    _v("mc.t0", "ns", "true time at the tracker front", python=False),
-    _v("mc.delta_p", "MeV/c", "reconstructed minus true momentum at the front", python=False),
+    _v("mc.pdg", "", "PDG ID of the main MC particle of the track"),
+    _v("mc.p", "MeV/c", "true momentum at the tracker front"),
+    _v("mc.t0", "ns", "true time at the tracker front"),
+    _v("mc.delta_p", "MeV/c", "reconstructed minus true momentum at the front"),
 ]
 
 _BY_NAME = {v.name: v for v in VARIABLES}
@@ -243,16 +235,15 @@ def alias_table(markdown: bool = False) -> str:
 def variable_table(markdown: bool = False) -> str:
     """The variables as text (``markdown=True`` for the README table)."""
     if markdown:
-        rows = ["| variable | units | python | meaning |", "|---|---|---|---|"]
+        rows = ["| variable | units | meaning |", "|---|---|---|"]
         for v in VARIABLES:
             desc = v.description + (" (several values: needs `quant`)" if v.multi else "")
-            rows.append(f"| `{v.name}` | {v.units} | {'yes' if v.python else 'no'} | {desc} |")
+            rows.append(f"| `{v.name}` | {v.units} | {desc} |")
         return "\n".join(rows) + "\n"
     width = max(len(v.name) for v in VARIABLES)
     lines = []
     for v in VARIABLES:
         line = f"{v.name:<{width}}  {'[multi] ' if v.multi else '        '}"
-        line += "py  " if v.python else "C++ "
         line += v.description + (f" [{v.units}]" if v.units else "")
         lines.append(line)
     return "\n".join(lines) + "\n"
